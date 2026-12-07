@@ -158,6 +158,16 @@ export default defineSchema({
     estimatedMeals: v.optional(v.number()),
     paidByMemberId: v.id("groupMembers"),
     paidByUserId: v.optional(v.string()),
+    payers: v.optional(
+      v.array(
+        v.object({
+          memberId: v.id("groupMembers"),
+          userId: v.optional(v.string()),
+          amountGroup: v.optional(v.number()),
+          amountALL: v.number(),
+        })
+      )
+    ),
     splitType: v.union(v.literal("equal"), v.literal("exact"), v.literal("shares")),
     splits: v.array(
       v.object({

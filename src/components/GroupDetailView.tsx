@@ -57,6 +57,8 @@ function isMemberClaimed(m: any): boolean {
   );
 }
 
+const STORAGE_GROUP_TAB_KEY = 'divvy:groupTab';
+
 export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBack }) => {
   const details = useQuery((api as any).groups?.getGroupDetails, { groupId });
   const deleteSettlementMutation = useMutation((api as any).groups?.deleteSettlement);
@@ -65,13 +67,22 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
   const { user } = useUser();
   const clerkUserId = user?.id ?? null;
 
-  const [activeTab, setActiveTab] = useState<GroupTab>('transactions');
+  const [activeTab, setActiveTab] = useState<GroupTab>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_GROUP_TAB_KEY);
+      if (saved === 'transactions' || saved === 'balances') return saved;
+    } catch {
+      // ignore
+    }
+    return 'transactions';
+  });
   const [showAddExpense, setShowAddExpense] = useState(false);
   const [showAddMember, setShowAddMember] = useState(false);
   const [showSettle, setShowSettle] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showDebtTransfersBreakdown, setShowDebtTransfersBreakdown] = useState(false);
+  const [expandedPairKey, setExpandedPairKey] = useState<string | null>(null);
   const [memberFilter, setMemberFilter] = useState<'all' | 'claimed' | 'unclaimed'>('all');
   const [claimingMemberId, setClaimingMemberId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -89,6 +100,20 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
     const fallback = EXCHANGE_RATES[groupCurrency];
     return fallback ? 1 / fallback : 1;
   });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_GROUP_TAB_KEY, activeTab);
+    } catch {
+      // ignore
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (details === null) {
+      onBack();
+    }
+  }, [details, onBack]);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +158,17 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
     [groupCurrency, convertALLFallback]
   );
 
+  const getPayerGroupAmount = useCallback(
+    (payer: any, exp: any): number => {
+      if (typeof payer.amountGroup === 'number') return payer.amountGroup;
+      if (exp.currency === groupCurrency && exp.amountInALL > 0) {
+        return Math.round(((payer.amountALL / exp.amountInALL) * exp.amount) * 100) / 100;
+      }
+      return convertALLFallback(payer.amountALL);
+    },
+    [groupCurrency, convertALLFallback]
+  );
+
   const getSettlementGroupAmount = useCallback(
     (set: any): number => {
       if (typeof set.amountInGroupCurrency === 'number') return set.amountInGroupCurrency;
@@ -159,7 +195,14 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
 
     for (const exp of details.expenses) {
       const expTotal = getExpenseGroupAmount(exp);
-      map.set(exp.paidByMemberId, (map.get(exp.paidByMemberId) ?? 0) + expTotal);
+      if (Array.isArray(exp.payers) && exp.payers.length > 0) {
+        for (const p of exp.payers) {
+          const pAmt = getPayerGroupAmount(p, exp);
+          map.set(p.memberId, (map.get(p.memberId) ?? 0) + pAmt);
+        }
+      } else {
+        map.set(exp.paidByMemberId, (map.get(exp.paidByMemberId) ?? 0) + expTotal);
+      }
       for (const split of exp.splits) {
         const share = getSplitGroupAmount(split, exp);
         map.set(split.memberId, (map.get(split.memberId) ?? 0) - share);
@@ -177,7 +220,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
     }
 
     return map;
-  }, [details, getExpenseGroupAmount, getSplitGroupAmount, getSettlementGroupAmount]);
+  }, [details, getExpenseGroupAmount, getPayerGroupAmount, getSplitGroupAmount, getSettlementGroupAmount]);
 
   const directPairwiseDebts = useMemo(() => {
     if (!details) return [];
@@ -186,9 +229,10 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
       details.expenses || [],
       details.settlements || [],
       getSplitGroupAmount,
-      getSettlementGroupAmount
+      getSettlementGroupAmount,
+      getPayerGroupAmount
     );
-  }, [details, getSplitGroupAmount, getSettlementGroupAmount]);
+  }, [details, getSplitGroupAmount, getSettlementGroupAmount, getPayerGroupAmount]);
 
   const { simplified: simplifiedDebts, steps: debtTransferSteps } = useMemo(() => {
     if (!details) return { simplified: [], steps: [] };
@@ -203,20 +247,28 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
       details.settlements || [],
       getExpenseGroupAmount,
       getSplitGroupAmount,
-      getSettlementGroupAmount
+      getSettlementGroupAmount,
+      getPayerGroupAmount
     );
-  }, [details, getExpenseGroupAmount, getSplitGroupAmount, getSettlementGroupAmount]);
+  }, [details, getExpenseGroupAmount, getSplitGroupAmount, getSettlementGroupAmount, getPayerGroupAmount]);
 
   const memberSpending = useMemo(() => {
     const map = new Map<string, number>();
     if (!details) return map;
     details.members.forEach((m: { _id: string }) => map.set(m._id, 0));
     details.expenses.forEach((exp: any) => {
-      const current = map.get(exp.paidByMemberId) ?? 0;
-      map.set(exp.paidByMemberId, current + getExpenseGroupAmount(exp));
+      if (Array.isArray(exp.payers) && exp.payers.length > 0) {
+        exp.payers.forEach((p: any) => {
+          const cur = map.get(p.memberId) ?? 0;
+          map.set(p.memberId, cur + getPayerGroupAmount(p, exp));
+        });
+      } else {
+        const current = map.get(exp.paidByMemberId) ?? 0;
+        map.set(exp.paidByMemberId, current + getExpenseGroupAmount(exp));
+      }
     });
     return map;
-  }, [details, getExpenseGroupAmount]);
+  }, [details, getExpenseGroupAmount, getPayerGroupAmount]);
 
   const categoryTotals = useMemo(() => {
     if (!details) return [];
@@ -583,7 +635,12 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
                   const exp = entry.data;
                   const isSameCurrency = exp.currency === group.currency;
                   const paidByMember =
-                    members.find((m: any) => m._id === exp.paidByMemberId)?.name || 'Someone';
+                    Array.isArray(exp.payers) && exp.payers.length > 1
+                      ? exp.payers
+                          .filter((p: any) => p.amountALL > 0)
+                          .map((p: any) => members.find((m: any) => m._id === p.memberId)?.name || 'Someone')
+                          .join(' & ')
+                      : members.find((m: any) => m._id === exp.paidByMemberId)?.name || 'Someone';
                   const expGroupAmt = getExpenseGroupAmount(exp);
                   return (
                     <div
@@ -630,7 +687,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
 
         {activeTab === 'balances' && (
           <div className="space-y-3">
-            {simplifiedDebts.length > 0 && (
+            {simplifiedDebts.length > 0 ? (
               <div className="p-4 rounded-3xl bg-emerald-50/60 border border-emerald-100 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-800">
@@ -642,7 +699,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
                     className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-emerald-200 text-emerald-800 text-[11px] font-bold hover:bg-emerald-50 cursor-pointer transition-colors"
                   >
                     <span>
-                      {showDebtTransfersBreakdown ? 'Hide Details' : 'Show Detailed Math'}
+                      {showDebtTransfersBreakdown ? 'Hide Details' : 'Who Owes Whom'}
                     </span>
                     {showDebtTransfersBreakdown ? (
                       <ChevronUp className="w-3.5 h-3.5" />
@@ -680,6 +737,31 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
                     </div>
                   ))}
                 </div>
+              </div>
+            ) : (
+              <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                    All Settled Up
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Everyone in this group is currently even.
+                  </p>
+                </div>
+                {mergedTransactions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDebtTransfersBreakdown((v) => !v)}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-100 cursor-pointer transition-colors shrink-0"
+                  >
+                    <span>{showDebtTransfersBreakdown ? 'Hide Details' : 'Who Owes Whom'}</span>
+                    {showDebtTransfersBreakdown ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                )}
               </div>
             )}
 
@@ -839,29 +921,71 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
               <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4 animate-in fade-in">
                 <div className="space-y-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    1. Direct Pairwise Balances (Before Simplifying)
+                    1. Direct Pairwise Balances (Tap pair for itemized history)
                   </h4>
                   {directPairwiseDebts.length === 0 ? (
                     <p className="text-xs text-slate-400 italic">No direct pairwise balances.</p>
                   ) : (
                     <div className="space-y-1.5">
-                      {directPairwiseDebts.map((pair, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between px-3 py-2 rounded-2xl bg-slate-50 border border-slate-100 text-xs gap-2"
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-bold text-rose-700 truncate">{pair.fromName}</span>
-                            <span className="text-slate-400">owes</span>
-                            <span className="font-bold text-emerald-700 truncate">
-                              {pair.toName}
-                            </span>
+                      {directPairwiseDebts.map((pair) => {
+                        const pairKey = `${pair.fromMemberId}->${pair.toMemberId}`;
+                        const isPairExpanded = expandedPairKey === pairKey;
+                        return (
+                          <div
+                            key={pairKey}
+                            className="rounded-2xl bg-slate-50 border border-slate-100 overflow-hidden"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setExpandedPairKey(isPairExpanded ? null : pairKey)}
+                              className="w-full flex items-center justify-between px-3 py-2.5 text-xs gap-2 hover:bg-slate-100/70 transition-colors cursor-pointer"
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-bold text-rose-700 truncate">{pair.fromName}</span>
+                                <span className="text-slate-400">owes</span>
+                                <span className="font-bold text-emerald-700 truncate">
+                                  {pair.toName}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="font-mono font-bold text-slate-800">
+                                  {fmtGroup(pair.amount)}
+                                </span>
+                                {pair.items && pair.items.length > 0 && (
+                                  <ChevronDown
+                                    className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                                      isPairExpanded ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                )}
+                              </div>
+                            </button>
+                            {isPairExpanded && pair.items && pair.items.length > 0 && (
+                              <div className="px-3 pb-2.5 pt-1.5 border-t border-slate-200/60 space-y-1 bg-white/70">
+                                {pair.items.map((ev) => (
+                                  <div
+                                    key={ev.id}
+                                    className="flex items-center justify-between text-[11px] gap-2"
+                                  >
+                                    <span className="text-slate-600 truncate">
+                                      {ev.label}
+                                      {ev.date ? ` · ${new Date(ev.date).toLocaleDateString()}` : ''}
+                                    </span>
+                                    <span
+                                      className={`font-mono font-semibold shrink-0 ${
+                                        ev.delta >= 0 ? 'text-rose-700' : 'text-emerald-700'
+                                      }`}
+                                    >
+                                      {ev.delta >= 0 ? '+' : '−'}
+                                      {fmtGroup(Math.abs(ev.delta))}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                          <span className="font-mono font-bold text-slate-800 shrink-0">
-                            {fmtGroup(pair.amount)}
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

@@ -12,12 +12,27 @@ export interface SimplifiedDebt {
   amountALL: number;
 }
 
+export interface PayerEntry {
+  memberId: string;
+  amountGroup?: number;
+  amountALL: number;
+}
+
+export interface DirectPairDetailItem {
+  id: string;
+  label: string;
+  date?: number;
+  delta: number; // + means fromMember owes toMember more; - means reduced / reversed
+  kind: 'expense' | 'settlement';
+}
+
 export interface DirectPairDebt {
   fromMemberId: string;
   fromName: string;
   toMemberId: string;
   toName: string;
   amount: number;
+  items?: DirectPairDetailItem[];
 }
 
 export interface DebtTransferStep {
@@ -51,6 +66,7 @@ export function calculateBalances(
   expenses: Array<{
     amountInALL: number;
     paidByMemberId: string;
+    payers?: PayerEntry[];
     splits: Array<{ memberId: string; amountALL: number }>;
   }>,
   settlements: Array<{
@@ -64,8 +80,15 @@ export function calculateBalances(
   members.forEach((m) => balances.set(m._id, 0));
 
   expenses.forEach((exp) => {
-    const currentPayerBalance = balances.get(exp.paidByMemberId) ?? 0;
-    balances.set(exp.paidByMemberId, currentPayerBalance + exp.amountInALL);
+    if (Array.isArray(exp.payers) && exp.payers.length > 0) {
+      exp.payers.forEach((p) => {
+        const cur = balances.get(p.memberId) ?? 0;
+        balances.set(p.memberId, cur + p.amountALL);
+      });
+    } else {
+      const currentPayerBalance = balances.get(exp.paidByMemberId) ?? 0;
+      balances.set(exp.paidByMemberId, currentPayerBalance + exp.amountInALL);
+    }
 
     exp.splits.forEach((split) => {
       const currentSplitterBalance = balances.get(split.memberId) ?? 0;
@@ -94,27 +117,34 @@ export function calculateDirectPairwiseDebts(
   expenses: Array<{
     _id?: string;
     title?: string;
+    timestamp?: number;
+    createdAt?: number;
     amount: number;
     amountInGroupCurrency?: number;
     amountInALL: number;
     currency?: string;
     paidByMemberId: string;
+    payers?: PayerEntry[];
     splits: Array<{ memberId: string; amountGroup?: number; amountALL: number }>;
   }>,
   settlements: Array<{
     _id?: string;
     fromMemberId: string;
     toMemberId: string;
+    timestamp?: number;
+    createdAt?: number;
     amount?: number;
     amountInGroupCurrency?: number;
     amountALL: number;
     currency?: string;
   }>,
   getSplitAmount: (split: any, exp: any) => number,
-  getSettlementAmount: (set: any) => number
+  getSettlementAmount: (set: any) => number,
+  getPayerAmount?: (payer: PayerEntry, exp: any) => number
 ): DirectPairDebt[] {
   const nameMap = new Map(members.map((m) => [m._id, m.name]));
   const directed = new Map<string, Map<string, number>>();
+  const pairEvents = new Map<string, Array<{ id: string; label: string; date?: number; fromId: string; toId: string; amt: number; kind: 'expense' | 'settlement' }>>();
 
   const addDirected = (fromId: string, toId: string, amt: number) => {
     if (fromId === toId || amt <= 0) return;
@@ -123,24 +153,80 @@ export function calculateDirectPairwiseDebts(
     inner.set(toId, (inner.get(toId) ?? 0) + amt);
   };
 
+  const pushPairEvent = (
+    fromId: string,
+    toId: string,
+    evt: { id: string; label: string; date?: number; amt: number; kind: 'expense' | 'settlement' }
+  ) => {
+    if (fromId === toId || evt.amt <= 0.005) return;
+    const key = [fromId, toId].sort().join('::');
+    if (!pairEvents.has(key)) pairEvents.set(key, []);
+    pairEvents.get(key)!.push({ ...evt, fromId, toId });
+  };
+
   for (const exp of expenses) {
-    const payerId = exp.paidByMemberId;
-    for (const split of exp.splits) {
-      if (split.memberId === payerId) continue;
-      const share = getSplitAmount(split, exp);
-      addDirected(split.memberId, payerId, share);
+    const ts = exp.timestamp ?? exp.createdAt;
+    const title = exp.title || 'Expense';
+    const hasMultiPayers = Array.isArray(exp.payers) && exp.payers.length > 0;
+
+    if (hasMultiPayers && exp.payers) {
+      const payerAmts = exp.payers
+        .map((p) => ({
+          memberId: p.memberId,
+          amt: getPayerAmount ? getPayerAmount(p, exp) : (p.amountGroup ?? p.amountALL),
+        }))
+        .filter((p) => p.amt > 0);
+      const totalPaid = payerAmts.reduce((s, p) => s + p.amt, 0);
+
+      if (totalPaid > 0) {
+        for (const split of exp.splits) {
+          const share = getSplitAmount(split, exp);
+          if (share <= 0) continue;
+          for (const payer of payerAmts) {
+            if (split.memberId === payer.memberId) continue;
+            const portion = share * (payer.amt / totalPaid);
+            addDirected(split.memberId, payer.memberId, portion);
+            pushPairEvent(split.memberId, payer.memberId, {
+              id: `${exp._id ?? title}-${split.memberId}-${payer.memberId}`,
+              label: title,
+              date: ts,
+              amt: portion,
+              kind: 'expense',
+            });
+          }
+        }
+      }
+    } else {
+      const payerId = exp.paidByMemberId;
+      for (const split of exp.splits) {
+        if (split.memberId === payerId) continue;
+        const share = getSplitAmount(split, exp);
+        addDirected(split.memberId, payerId, share);
+        pushPairEvent(split.memberId, payerId, {
+          id: `${exp._id ?? title}-${split.memberId}-${payerId}`,
+          label: title,
+          date: ts,
+          amt: share,
+          kind: 'expense',
+        });
+      }
     }
   }
 
   for (const set of settlements) {
     const amt = getSettlementAmount(set);
-    const currentOwed = directed.get(set.fromMemberId)?.get(set.toMemberId) ?? 0;
-    if (currentOwed >= amt) {
-      directed.get(set.fromMemberId)!.set(set.toMemberId, currentOwed - amt);
-    } else {
-      directed.get(set.fromMemberId)?.set(set.toMemberId, 0);
-      addDirected(set.toMemberId, set.fromMemberId, amt - currentOwed);
-    }
+    const ts = set.timestamp ?? set.createdAt;
+    const fromName = nameMap.get(set.fromMemberId) ?? 'Member';
+    const toName = nameMap.get(set.toMemberId) ?? 'Member';
+    // Paying from -> to reduces (from -> to) debt, equivalently adds (to -> from) credit
+    addDirected(set.toMemberId, set.fromMemberId, amt);
+    pushPairEvent(set.toMemberId, set.fromMemberId, {
+      id: `${set._id ?? 'set'}-${set.fromMemberId}-${set.toMemberId}`,
+      label: `Settlement: ${fromName} → ${toName}`,
+      date: ts,
+      amt,
+      kind: 'settlement',
+    });
   }
 
   const visited = new Set<string>();
@@ -158,20 +244,36 @@ export function calculateDirectPairwiseDebts(
       const diff = Math.round((aOwesB - bOwesA) * 100) / 100;
 
       if (diff > 0.01) {
+        const events = (pairEvents.get(pairKey) ?? []).map((ev) => ({
+          id: ev.id,
+          label: ev.label,
+          date: ev.date,
+          kind: ev.kind,
+          delta: Math.round((ev.fromId === a._id ? ev.amt : -ev.amt) * 100) / 100,
+        }));
         result.push({
           fromMemberId: a._id,
           fromName: nameMap.get(a._id) ?? 'Member',
           toMemberId: b._id,
           toName: nameMap.get(b._id) ?? 'Member',
           amount: diff,
+          items: events.sort((x, y) => (y.date ?? 0) - (x.date ?? 0)),
         });
       } else if (diff < -0.01) {
+        const events = (pairEvents.get(pairKey) ?? []).map((ev) => ({
+          id: ev.id,
+          label: ev.label,
+          date: ev.date,
+          kind: ev.kind,
+          delta: Math.round((ev.fromId === b._id ? ev.amt : -ev.amt) * 100) / 100,
+        }));
         result.push({
           fromMemberId: b._id,
           fromName: nameMap.get(b._id) ?? 'Member',
           toMemberId: a._id,
           toName: nameMap.get(a._id) ?? 'Member',
           amount: Math.abs(diff),
+          items: events.sort((x, y) => (y.date ?? 0) - (x.date ?? 0)),
         });
       }
     }
@@ -265,6 +367,7 @@ export function buildMemberMathLedgers(
     timestamp?: number;
     createdAt?: number;
     paidByMemberId: string;
+    payers?: PayerEntry[];
     splits: Array<{ memberId: string; amountALL: number }>;
   }>,
   settlements: Array<{
@@ -276,7 +379,8 @@ export function buildMemberMathLedgers(
   }>,
   getExpenseAmount: (exp: any) => number,
   getSplitAmount: (split: any, exp: any) => number,
-  getSettlementAmount: (set: any) => number
+  getSettlementAmount: (set: any) => number,
+  getPayerAmount?: (payer: PayerEntry, exp: any) => number
 ): MemberMathLedger[] {
   const nameMap = new Map(members.map((m) => [m._id, m.name]));
   const itemsByMember = new Map<string, MemberMathLedger['items']>();
@@ -284,6 +388,42 @@ export function buildMemberMathLedgers(
 
   for (const exp of expenses) {
     const ts = exp.timestamp ?? exp.createdAt;
+    const hasMultiPayers = Array.isArray(exp.payers) && exp.payers.length > 0;
+
+    if (hasMultiPayers && exp.payers) {
+      const payerNames = exp.payers
+        .filter((p) => (getPayerAmount ? getPayerAmount(p, exp) : p.amountALL) > 0)
+        .map((p) => nameMap.get(p.memberId) ?? 'Member')
+        .join(' & ');
+
+      for (const p of exp.payers) {
+        const paidAmt = Math.round((getPayerAmount ? getPayerAmount(p, exp) : (p.amountGroup ?? p.amountALL)) * 100) / 100;
+        if (paidAmt > 0.005 && itemsByMember.has(p.memberId)) {
+          itemsByMember.get(p.memberId)!.push({
+            id: `${exp._id}-paid-${p.memberId}`,
+            label: `Paid towards "${exp.title}"`,
+            date: ts,
+            delta: paidAmt,
+            kind: 'expense_paid',
+          });
+        }
+      }
+
+      for (const split of exp.splits) {
+        const share = Math.round(getSplitAmount(split, exp) * 100) / 100;
+        if (share > 0.005 && itemsByMember.has(split.memberId)) {
+          itemsByMember.get(split.memberId)!.push({
+            id: `${exp._id}-share-${split.memberId}`,
+            label: `Share of "${exp.title}" (paid by ${payerNames || 'group'})`,
+            date: ts,
+            delta: -share,
+            kind: 'expense_share',
+          });
+        }
+      }
+      continue;
+    }
+
     const payerId = exp.paidByMemberId;
     const total = getExpenseAmount(exp);
     const payerSplit = exp.splits.find((s) => s.memberId === payerId);

@@ -2,11 +2,20 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
+const fundingBucketValidator = v.optional(
+    v.union(
+        v.literal("travel"),
+        v.literal("savings"),
+        v.literal("investments"),
+        v.literal("sharing")
+    )
+);
+
 export const upsertExpense = mutation({
     args: {
         localId: v.string(),
         amount: v.number(),
-        currency: v.union(v.literal("ALL"), v.literal("EUR"), v.literal("USD")),
+        currency: v.string(),
         amountInALL: v.number(),
         category: v.string(),
         vendorType: v.optional(v.string()),
@@ -14,6 +23,7 @@ export const upsertExpense = mutation({
         itemName: v.optional(v.string()),
         estimatedMeals: v.optional(v.number()),
         paidWith: v.optional(v.string()),
+        fundingBucket: fundingBucketValidator,
         budgetAmountALL: v.optional(v.number()),
         debtId: v.optional(v.string()),
         debtRelated: v.optional(v.boolean()),

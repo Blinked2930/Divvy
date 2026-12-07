@@ -29,9 +29,29 @@ const BASE_CURRENCY_OPTIONS = [
   { code: 'EUR', label: 'EUR' },
 ] as const;
 
+const STORAGE_ACTIVE_TAB_KEY = 'divvy:activeTab';
+const STORAGE_SELECTED_GROUP_KEY = 'divvy:selectedGroupId';
+
 export const Dashboard: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<SplitTab>('groups');
-  const [selectedGroupId, setSelectedGroupId] = useState<Id<'groups'> | null>(null);
+  const [activeTab, setActiveTab] = useState<SplitTab>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_ACTIVE_TAB_KEY);
+      if (saved === 'groups' || saved === 'activity') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'groups';
+  });
+  const [selectedGroupId, setSelectedGroupId] = useState<Id<'groups'> | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('join')) return null;
+      const saved = localStorage.getItem(STORAGE_SELECTED_GROUP_KEY);
+      return saved ? (saved as Id<'groups'>) : null;
+    } catch {
+      return null;
+    }
+  });
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showJoinGroup, setShowJoinGroup] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -99,9 +119,38 @@ export const Dashboard: React.FC = () => {
   };
 
   useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_ACTIVE_TAB_KEY, activeTab);
+    } catch {
+      // ignore
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    try {
+      if (selectedGroupId) {
+        localStorage.setItem(STORAGE_SELECTED_GROUP_KEY, selectedGroupId);
+      } else {
+        localStorage.removeItem(STORAGE_SELECTED_GROUP_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }, [selectedGroupId]);
+
+  useEffect(() => {
+    if (!selectedGroupId || !Array.isArray(groups)) return;
+    const exists = groups.some((g: any) => g._id === selectedGroupId);
+    if (!exists) {
+      setSelectedGroupId(null);
+    }
+  }, [groups, selectedGroupId]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const joinParam = params.get('join');
     if (joinParam) {
+      setSelectedGroupId(null);
       setDeepLinkCode(joinParam.trim().toUpperCase());
       setShowJoinGroup(true);
     }

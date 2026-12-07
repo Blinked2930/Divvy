@@ -2,6 +2,15 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 
+const fundingBucketValidator = v.optional(
+  v.union(
+    v.literal("travel"),
+    v.literal("savings"),
+    v.literal("investments"),
+    v.literal("sharing")
+  )
+);
+
 const FALLBACK_RATES_TO_ALL: Record<string, number> = {
   ALL: 1,
   EUR: 100,
@@ -286,7 +295,25 @@ export const getMyGroups = query({
           exp.amountInGroupCurrency
         );
 
-        if (exp.paidByMemberId === selfMember._id) {
+        if (Array.isArray(exp.payers) && exp.payers.length > 0) {
+          for (const payer of exp.payers) {
+            if (payer.memberId === selfMember._id) {
+              netALL += payer.amountALL;
+              const payerGroupAmt =
+                exp.currency === group.currency && exp.amountInALL > 0
+                  ? (payer.amountALL / exp.amountInALL) * exp.amount
+                  : group.currency === "ALL"
+                    ? payer.amountALL
+                    : typeof payer.amountGroup === "number" &&
+                        Math.abs(payer.amountGroup - payer.amountALL) > 0.01
+                      ? payer.amountGroup
+                      : exp.amountInALL > 0
+                        ? (payer.amountALL / exp.amountInALL) * expGroupTotal
+                        : 0;
+              netGroup += payerGroupAmt;
+            }
+          }
+        } else if (exp.paidByMemberId === selfMember._id) {
           netALL += exp.amountInALL;
           netGroup += expGroupTotal;
         }
@@ -593,14 +620,17 @@ export const getActivityFeed = query({
       amountInGroupCurrency?: number;
       amountInALL: number;
       myShareALL?: number;
+      myPaidALL?: number;
       youPaid?: boolean;
       youReceived?: boolean;
       involvesYou?: boolean;
       currency: string;
       category?: string;
       paidByMemberId?: string;
+      payers?: Array<{ memberId: string; amountGroup?: number; amountALL: number }>;
       splitType?: string;
       paidWith?: "Cash" | "Card";
+      fundingBucket?: "travel" | "savings" | "investments" | "sharing";
       isBigExpense?: boolean;
       syncToPulse?: boolean;
       timestamp: number;
@@ -642,13 +672,41 @@ export const getActivityFeed = query({
           : exp.amountInALL;
 
         let myShareALL: number | undefined = undefined;
+        let myPaidALL: number | undefined = undefined;
+        let youPaid: boolean | undefined = undefined;
         if (selfMember) {
           const mySplit = exp.splits.find((s) => s.memberId === selfMember._id);
           const rawShare = mySplit ? mySplit.amountALL : 0;
           myShareALL = isLegacyUnconverted
             ? Math.round(rawShare * fallbackRate * 100) / 100
             : rawShare;
+
+          if (Array.isArray(exp.payers) && exp.payers.length > 0) {
+            const rawPaid = exp.payers
+              .filter((p) => p.memberId === selfMember._id)
+              .reduce((s, p) => s + (p.amountALL ?? 0), 0);
+            myPaidALL = isLegacyUnconverted
+              ? Math.round(rawPaid * fallbackRate * 100) / 100
+              : rawPaid;
+            youPaid = myPaidALL > 0;
+          } else {
+            youPaid = exp.paidByMemberId === selfMember._id;
+            myPaidALL = youPaid ? normalizedAmountInALL : 0;
+          }
         }
+
+        const payerNames =
+          Array.isArray(exp.payers) && exp.payers.length > 1
+            ? exp.payers
+                .filter((p) => p.amountALL > 0)
+                .map((p) => memberMap.get(p.memberId) ?? "Someone")
+            : null;
+        const actorName =
+          payerNames && payerNames.length > 1
+            ? payerNames.length === 2
+              ? `${payerNames[0]} & ${payerNames[1]}`
+              : `${payerNames[0]} +${payerNames.length - 1}`
+            : memberMap.get(exp.paidByMemberId) ?? "Someone";
 
         activities.push({
           id: exp._id,
@@ -661,19 +719,22 @@ export const getActivityFeed = query({
           amountInGroupCurrency: exp.amountInGroupCurrency,
           amountInALL: normalizedAmountInALL,
           myShareALL,
-          youPaid: selfMember ? exp.paidByMemberId === selfMember._id : undefined,
+          myPaidALL,
+          youPaid,
           involvesYou: selfMember
-            ? exp.paidByMemberId === selfMember._id || (myShareALL ?? 0) > 0
+            ? Boolean(youPaid) || (myShareALL ?? 0) > 0
             : undefined,
           currency: exp.currency,
           category: exp.category,
           paidByMemberId: exp.paidByMemberId,
+          payers: exp.payers,
           splitType: exp.splitType,
           paidWith: exp.paidWith ?? "Card",
+          fundingBucket: exp.fundingBucket,
           isBigExpense: exp.isBigExpense ?? false,
           syncToPulse: exp.syncToPulse ?? true,
           timestamp: exp.timestamp,
-          actorName: memberMap.get(exp.paidByMemberId) ?? "Someone",
+          actorName,
         });
       }
 
@@ -1198,8 +1259,21 @@ export const addExpense = mutation({
     fxRateToGroup: v.optional(v.number()),
     fxRateToALL: v.optional(v.number()),
     category: v.optional(v.string()),
+    vendorType: v.optional(v.string()),
+    foodType: v.optional(v.string()),
+    estimatedMeals: v.optional(v.number()),
     paidByMemberId: v.id("groupMembers"),
     paidByUserId: v.optional(v.string()),
+    payers: v.optional(
+      v.array(
+        v.object({
+          memberId: v.id("groupMembers"),
+          userId: v.optional(v.string()),
+          amountGroup: v.optional(v.number()),
+          amountALL: v.number(),
+        })
+      )
+    ),
     splitType: v.union(v.literal("equal"), v.literal("exact"), v.literal("shares")),
     splits: v.array(
       v.object({
@@ -1210,6 +1284,7 @@ export const addExpense = mutation({
       })
     ),
     paidWith: v.optional(v.union(v.literal("Cash"), v.literal("Card"))),
+    fundingBucket: fundingBucketValidator,
     isBigExpense: v.optional(v.boolean()),
     syncToPulse: v.optional(v.boolean()),
     pulseSourceExpenseId: v.optional(v.string()),
@@ -1242,6 +1317,28 @@ export const addExpense = mutation({
     assertSplitsBalance(normalizedSplits, args.amountInALL);
     assertGroupSplitsBalance(normalizedSplits, amountInGroupCurrency);
 
+    let normalizedPayers:
+      | Array<{ memberId: any; userId?: string; amountGroup: number; amountALL: number }>
+      | undefined = undefined;
+    let primaryPayerId = args.paidByMemberId;
+
+    if (args.payers && args.payers.length > 0) {
+      const positivePayers = args.payers.filter((p) => p.amountALL > 0);
+      if (positivePayers.length === 0) {
+        throw new Error("At least one payer must have a positive amount.");
+      }
+      normalizedPayers = ensureSplitsHaveGroupAmounts(
+        positivePayers,
+        amountInGroupCurrency
+      );
+      assertSplitsBalance(normalizedPayers, args.amountInALL);
+      assertGroupSplitsBalance(normalizedPayers, amountInGroupCurrency);
+      const largest = normalizedPayers.reduce((best, cur) =>
+        cur.amountALL > best.amountALL ? cur : best
+      );
+      primaryPayerId = largest.memberId;
+    }
+
     const now = Date.now();
     const fxRateToGroup =
       args.fxRateToGroup ??
@@ -1262,11 +1359,16 @@ export const addExpense = mutation({
       fxRateToGroup,
       fxRateToALL,
       category: args.category,
-      paidByMemberId: args.paidByMemberId,
+      vendorType: args.vendorType,
+      foodType: args.foodType,
+      estimatedMeals: args.estimatedMeals,
+      paidByMemberId: primaryPayerId,
       paidByUserId: args.paidByUserId,
+      payers: normalizedPayers,
       splitType: args.splitType,
       splits: normalizedSplits,
       paidWith: args.paidWith ?? "Card",
+      fundingBucket: args.fundingBucket,
       isBigExpense: args.isBigExpense ?? false,
       syncToPulse: args.syncToPulse ?? true,
       pulseSourceExpenseId: args.pulseSourceExpenseId,
@@ -1290,7 +1392,20 @@ export const updateExpense = mutation({
     fxRateToGroup: v.optional(v.number()),
     fxRateToALL: v.optional(v.number()),
     category: v.optional(v.string()),
+    vendorType: v.optional(v.string()),
+    foodType: v.optional(v.string()),
+    estimatedMeals: v.optional(v.number()),
     paidByMemberId: v.id("groupMembers"),
+    payers: v.optional(
+      v.array(
+        v.object({
+          memberId: v.id("groupMembers"),
+          userId: v.optional(v.string()),
+          amountGroup: v.optional(v.number()),
+          amountALL: v.number(),
+        })
+      )
+    ),
     splitType: v.union(v.literal("equal"), v.literal("exact"), v.literal("shares")),
     splits: v.array(
       v.object({
@@ -1301,6 +1416,7 @@ export const updateExpense = mutation({
       })
     ),
     paidWith: v.optional(v.union(v.literal("Cash"), v.literal("Card"))),
+    fundingBucket: fundingBucketValidator,
     isBigExpense: v.optional(v.boolean()),
     syncToPulse: v.optional(v.boolean()),
     timestamp: v.optional(v.number()),
@@ -1334,6 +1450,28 @@ export const updateExpense = mutation({
     assertSplitsBalance(normalizedSplits, args.amountInALL);
     assertGroupSplitsBalance(normalizedSplits, amountInGroupCurrency);
 
+    let normalizedPayers:
+      | Array<{ memberId: any; userId?: string; amountGroup: number; amountALL: number }>
+      | undefined = undefined;
+    let primaryPayerId = args.paidByMemberId;
+
+    if (args.payers && args.payers.length > 0) {
+      const positivePayers = args.payers.filter((p) => p.amountALL > 0);
+      if (positivePayers.length === 0) {
+        throw new Error("At least one payer must have a positive amount.");
+      }
+      normalizedPayers = ensureSplitsHaveGroupAmounts(
+        positivePayers,
+        amountInGroupCurrency
+      );
+      assertSplitsBalance(normalizedPayers, args.amountInALL);
+      assertGroupSplitsBalance(normalizedPayers, amountInGroupCurrency);
+      const largest = normalizedPayers.reduce((best, cur) =>
+        cur.amountALL > best.amountALL ? cur : best
+      );
+      primaryPayerId = largest.memberId;
+    }
+
     const { expenseId, ...updates } = args;
     const fxRateToGroup =
       args.fxRateToGroup ??
@@ -1346,12 +1484,15 @@ export const updateExpense = mutation({
 
     await ctx.db.patch(expenseId, {
       ...updates,
+      paidByMemberId: primaryPayerId,
+      payers: normalizedPayers,
       currency,
       amountInGroupCurrency,
       fxRateToGroup,
       fxRateToALL,
       splits: normalizedSplits,
       paidWith: args.paidWith ?? existing.paidWith ?? "Card",
+      fundingBucket: args.fundingBucket,
       isBigExpense: args.isBigExpense ?? existing.isBigExpense ?? false,
       syncToPulse: args.syncToPulse ?? existing.syncToPulse ?? true,
       timestamp: args.timestamp ?? existing.timestamp,
@@ -1478,6 +1619,7 @@ export const settleGroupDebt = mutation({
     fxRateToALL: v.optional(v.number()),
     currency: v.string(),
     paidWith: v.optional(v.union(v.literal("Cash"), v.literal("Card"))),
+    fundingBucket: fundingBucketValidator,
     timestamp: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -1521,6 +1663,7 @@ export const settleGroupDebt = mutation({
       fxRateToALL,
       currency,
       paidWith: args.paidWith ?? "Cash",
+      fundingBucket: args.fundingBucket,
       timestamp: args.timestamp ?? now,
       createdAt: now,
     });
@@ -1542,6 +1685,7 @@ export const updateSettlement = mutation({
     fxRateToALL: v.optional(v.number()),
     currency: v.string(),
     paidWith: v.optional(v.union(v.literal("Cash"), v.literal("Card"))),
+    fundingBucket: fundingBucketValidator,
     timestamp: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -1587,6 +1731,7 @@ export const updateSettlement = mutation({
       fxRateToALL,
       currency,
       paidWith: args.paidWith ?? existing.paidWith ?? "Card",
+      fundingBucket: args.fundingBucket,
       timestamp: args.timestamp ?? existing.timestamp,
     });
   },

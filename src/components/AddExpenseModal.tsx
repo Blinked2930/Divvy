@@ -63,6 +63,9 @@ export const DIVVY_CATEGORIES = [
   'Health & Wellness',
   'Social & Fun',
   'Travel',
+  'Savings',
+  'Investments',
+  'Sharing',
   'Other',
 ] as const;
 
@@ -90,6 +93,9 @@ function normalizeDivvyCategory(raw?: string): string {
   if (s.includes('health') || s.includes('wellness') || s.includes('gym')) return 'Health & Wellness';
   if (s.includes('social') || s.includes('fun') || s.includes('entertain')) return 'Social & Fun';
   if (s.includes('travel') || s.includes('accommod') || s.includes('hotel')) return 'Travel';
+  if (s.includes('saving') || s.includes('reserve')) return 'Savings';
+  if (s.includes('invest') || s.includes('stock') || s.includes('etf')) return 'Investments';
+  if (s.includes('shar') || s.includes('gift') || s.includes('donat')) return 'Sharing';
   return 'Other';
 }
 
@@ -162,6 +168,10 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const [paidByMemberId, setPaidByMemberId] = useState<string>(
     initialExpense?.paidByMemberId || members[0]?._id || ''
   );
+  const [multiPayerMode, setMultiPayerMode] = useState<boolean>(
+    Array.isArray(initialExpense?.payers) && initialExpense.payers.length > 1
+  );
+  const [payerAmounts, setPayerAmounts] = useState<Record<string, string>>({});
   const [paidWith, setPaidWith] = useState<'Card' | 'Cash'>(initialExpense?.paidWith || 'Card');
   const [fundingBucket, setFundingBucket] = useState<FundingBucket | undefined>(
     initialExpense?.fundingBucket
@@ -197,7 +207,23 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     return Array.from(set);
   }, [groupCurrency, allowedCurrencies, selectedCurrency]);
 
+  const selfMember = useMemo(() => {
+    if (!user) return members[0];
+    const byId = members.find((m) => m.userId && m.userId === user.id);
+    if (byId) return byId;
+    const explicitSelfExists = members.some((m) => m.userId && m.userId === user.id);
+    if (explicitSelfExists) return undefined;
+    const candidateNames = [user.fullName, user.firstName, user.username, 'You', 'Me']
+      .filter((n): n is string => Boolean(n && n.trim()))
+      .map((n) => n.trim().toLowerCase());
+    return members.find((m) => candidateNames.includes(m.name.trim().toLowerCase()));
+  }, [members, user]);
+
   const isPaidBySelf = useMemo(() => {
+    if (multiPayerMode) {
+      if (!selfMember) return false;
+      return (parseFloat(payerAmounts[selfMember._id] || '0') || 0) > 0;
+    }
     const payer = members.find((m) => m._id === paidByMemberId);
     if (!payer) return true;
     if (!user) return true;
@@ -208,16 +234,18 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       .filter((n): n is string => Boolean(n && n.trim()))
       .map((n) => n.trim().toLowerCase());
     return candidateNames.includes(payer.name.trim().toLowerCase());
-  }, [members, paidByMemberId, user]);
+  }, [members, paidByMemberId, user, multiPayerMode, payerAmounts, selfMember]);
 
   useEffect(() => {
     if (!isOpen) return;
 
     const initialShares: Record<string, number> = {};
     const initialExacts: Record<string, string> = {};
+    const initialPayerAmts: Record<string, string> = {};
     members.forEach((m) => {
       initialShares[m._id] = 1;
       initialExacts[m._id] = '';
+      initialPayerAmts[m._id] = '';
     });
 
     if (initialExpense) {
@@ -244,6 +272,15 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       setExpenseDate(toLocalDateInputValue(ts));
       setCalendarMonth(new Date(dt.getFullYear(), dt.getMonth(), 1));
       setPaidByMemberId(initialExpense.paidByMemberId || members[0]?._id || '');
+      const hasMultiPayers = Array.isArray(initialExpense.payers) && initialExpense.payers.length > 1;
+      setMultiPayerMode(hasMultiPayers);
+      if (hasMultiPayers && inferredGroupRate && inferredGroupRate > 0) {
+        initialExpense.payers.forEach((p: any) => {
+          const groupAmt = p.amountGroup ?? 0;
+          const inNative = Math.round((groupAmt / inferredGroupRate) * 100) / 100;
+          initialPayerAmts[p.memberId] = inNative > 0 ? String(inNative) : '';
+        });
+      }
       setPaidWith(initialExpense.paidWith || 'Card');
       setFundingBucket(initialExpense.fundingBucket);
       setShowAdvancedDrawer(Boolean(initialExpense.fundingBucket || initialExpense.syncToPulse === false));
@@ -294,6 +331,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       setExpenseDate(toLocalDateInputValue(now.getTime()));
       setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1));
       setPaidByMemberId(defaultPayer);
+      setMultiPayerMode(false);
       setPaidWith('Card');
       setFundingBucket(undefined);
       setShowAdvancedDrawer(false);
@@ -308,6 +346,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
     setSharesMap(initialShares);
     setExactAmounts(initialExacts);
+    setPayerAmounts(initialPayerAmts);
     setShowDatePopover(false);
     setErrorMsg(null);
   }, [isOpen, groupCurrency, initialExpense, members, user?.id]);
@@ -413,6 +452,22 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
   const exactDifferenceNative = Math.round((numAmount - totalExactNative) * 100) / 100;
 
+  const totalPayersNative = members.reduce((sum, m) => {
+    return sum + (parseFloat(payerAmounts[m._id] || '0') || 0);
+  }, 0);
+
+  const payerDifferenceNative = Math.round((numAmount - totalPayersNative) * 100) / 100;
+
+  const handleEvenPayers = () => {
+    if (numAmount <= 0 || members.length === 0) return;
+    const weights: Record<string, number> = {};
+    for (const m of members) weights[m._id] = 1;
+    const alloc = allocateByShares(numAmount, weights);
+    const next: Record<string, string> = {};
+    for (const m of members) next[m._id] = String(alloc[m._id] ?? 0);
+    setPayerAmounts(next);
+  };
+
   const handleDeleteConfirmed = async () => {
     const expId = initialExpense?._id || initialExpense?.id;
     if (!expId) return;
@@ -515,6 +570,63 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       amountALL: allocALL[s.memberId] ?? 0,
     }));
 
+    let resolvedPaidByMemberId = paidByMemberId as Id<'groupMembers'>;
+    let resolvedPayers:
+      | Array<{ memberId: Id<'groupMembers'>; amountGroup: number; amountALL: number }>
+      | undefined = undefined;
+
+    if (multiPayerMode) {
+      if (Math.abs(payerDifferenceNative) > 0.01) {
+        setErrorMsg(
+          `Payer amounts must sum to ${numAmount} ${selectedCurrency}. Remaining: ${payerDifferenceNative} ${selectedCurrency}`
+        );
+        return;
+      }
+
+      const activePayers = members
+        .map((m) => ({
+          memberId: m._id,
+          nativeValue: Math.round((parseFloat(payerAmounts[m._id] || '0') || 0) * 100) / 100,
+        }))
+        .filter((x) => x.nativeValue > 0);
+
+      if (activePayers.length === 0) {
+        setErrorMsg('Please enter a paid amount for at least one member.');
+        return;
+      }
+
+      const convertedPayers = activePayers.map((x) => ({
+        memberId: x.memberId,
+        amountGroup: Math.round(x.nativeValue * numRateToGroup * 100) / 100,
+      }));
+
+      const sumConvertedPayers = convertedPayers.reduce((s, x) => s + x.amountGroup, 0);
+      const payerDrift = Math.round((amountInGroupCurrency - sumConvertedPayers) * 100) / 100;
+      if (Math.abs(payerDrift) >= 0.01) {
+        let largestIdx = 0;
+        for (let i = 1; i < convertedPayers.length; i++) {
+          if (convertedPayers[i].amountGroup > convertedPayers[largestIdx].amountGroup) largestIdx = i;
+        }
+        convertedPayers[largestIdx].amountGroup =
+          Math.round((convertedPayers[largestIdx].amountGroup + payerDrift) * 100) / 100;
+      }
+
+      const payerWeightsForALL: Record<string, number> = {};
+      for (const p of convertedPayers) payerWeightsForALL[p.memberId] = Math.round(p.amountGroup * 100);
+      const payerAllocALL = allocateByShares(amountInALL, payerWeightsForALL);
+
+      resolvedPayers = convertedPayers.map((p) => ({
+        memberId: p.memberId,
+        amountGroup: p.amountGroup,
+        amountALL: payerAllocALL[p.memberId] ?? 0,
+      }));
+
+      const largestPayer = resolvedPayers.reduce((best, cur) =>
+        cur.amountALL > best.amountALL ? cur : best
+      );
+      resolvedPaidByMemberId = largestPayer.memberId;
+    }
+
     const parsedMeals = parseFloat(estimatedMeals);
     const validMeals =
       showFoodMetadata && showFoodAdvanced && Number.isFinite(parsedMeals) && parsedMeals > 0
@@ -540,7 +652,8 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         vendorType: showFoodMetadata && showFoodAdvanced ? vendorType : undefined,
         foodType: showFoodMetadata && showFoodAdvanced ? foodType : undefined,
         estimatedMeals: validMeals,
-        paidByMemberId: paidByMemberId as Id<'groupMembers'>,
+        paidByMemberId: resolvedPaidByMemberId,
+        payers: resolvedPayers,
         paidWith: isPaidBySelf ? paidWith : undefined,
         fundingBucket: isPaidBySelf && showAdvancedDrawer ? fundingBucket : undefined,
         isBigExpense: false,
@@ -705,19 +818,118 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               </div>
 
               <div className="min-w-0">
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
-                  Paid By *
-                </label>
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
+                    Paid By *
+                  </label>
+                  {members.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMultiPayerMode((prev) => {
+                          const next = !prev;
+                          if (next && numAmount > 0 && totalPayersNative === 0) {
+                            setPayerAmounts((cur) => ({
+                              ...cur,
+                              [paidByMemberId || members[0]?._id]: String(numAmount),
+                            }));
+                          }
+                          return next;
+                        });
+                      }}
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md cursor-pointer transition-colors ${
+                        multiPayerMode
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'text-emerald-600 hover:bg-emerald-50'
+                      }`}
+                    >
+                      {multiPayerMode ? 'Single Payer' : 'Multiple?'}
+                    </button>
+                  )}
+                </div>
                 <button
                   type="button"
-                  onClick={() => setShowPaidByPopover(true)}
+                  onClick={() => (multiPayerMode ? setMultiPayerMode(false) : setShowPaidByPopover(true))}
                   className="w-full min-w-0 px-3 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-semibold flex items-center justify-between cursor-pointer hover:border-slate-300 transition-colors"
                 >
-                  <span className="truncate">{paidByName}</span>
+                  <span className="truncate">
+                    {multiPayerMode
+                      ? `${members.filter((m) => (parseFloat(payerAmounts[m._id] || '0') || 0) > 0).length} payers`
+                      : paidByName}
+                  </span>
                   <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
               </div>
             </div>
+
+            {multiPayerMode && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 space-y-2.5 animate-in fade-in">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-emerald-600" />
+                    Multiple Payers ({selectedCurrency})
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleEvenPayers}
+                      className="px-2 py-0.5 rounded-lg bg-white border border-emerald-200 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                    >
+                      Even
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cleared: Record<string, string> = {};
+                        members.forEach((m) => (cleared[m._id] = ''));
+                        setPayerAmounts(cleared);
+                      }}
+                      className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-xs px-0.5 font-medium">
+                  <span className="text-slate-600">
+                    Paid: {Math.round(totalPayersNative * 100) / 100} {selectedCurrency}
+                  </span>
+                  <span
+                    className={
+                      Math.abs(payerDifferenceNative) <= 0.01
+                        ? 'text-emerald-700 font-bold'
+                        : 'text-rose-600 font-bold'
+                    }
+                  >
+                    {Math.abs(payerDifferenceNative) <= 0.01
+                      ? 'Balanced'
+                      : `${payerDifferenceNative} ${selectedCurrency} remaining`}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  {members.map((m) => (
+                    <div key={m._id} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-700 w-1/3 truncate">{m.name}</span>
+                      <input
+                        type="number"
+                        step="any"
+                        placeholder="0"
+                        value={payerAmounts[m._id] || ''}
+                        onChange={(e) =>
+                          setPayerAmounts({
+                            ...payerAmounts,
+                            [m._id]: e.target.value,
+                          })
+                        }
+                        className="w-2/3 px-3 py-1.5 rounded-xl bg-white border border-emerald-200 font-mono text-xs focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {showFoodMetadata && (
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">

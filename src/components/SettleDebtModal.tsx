@@ -47,6 +47,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
   const [toMemberId, setToMemberId] = useState<string>(members[1]?._id ?? members[0]?._id ?? '');
   const [settlementCurrency, setSettlementCurrency] = useState<string>(groupCurrency);
   const [fxRateToALL, setFxRateToALL] = useState<string>('1');
+  const [groupToALLRate, setGroupToALLRate] = useState<number>(groupCurrency === 'ALL' ? 1 : 100);
   const [amount, setAmount] = useState<string>('');
   const [paidWith, setPaidWith] = useState<'Cash' | 'Card'>('Cash');
   const [showFromDropdown, setShowFromDropdown] = useState(false);
@@ -58,6 +59,19 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
   const currencyChoices = useMemo(() => {
     return Array.from(new Set(['ALL', groupCurrency, ...allowedCurrencies]));
   }, [groupCurrency, allowedCurrencies]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (groupCurrency === 'ALL') {
+      setGroupToALLRate(1);
+      return;
+    }
+    fetchExchangeRate(groupCurrency, 'ALL')
+      .then((r) => {
+        if (typeof r === 'number' && r > 0) setGroupToALLRate(r);
+      })
+      .catch(() => {});
+  }, [isOpen, groupCurrency]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -93,6 +107,19 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
     if (initialToMemberId) setToMemberId(initialToMemberId);
     setSettlementCurrency(groupCurrency);
   }, [isOpen, initialSettlement, initialFromMemberId, initialToMemberId, groupCurrency]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (groupCurrency === 'ALL') {
+      setGroupToALLRate(1);
+      return;
+    }
+    fetchExchangeRate(groupCurrency, 'ALL')
+      .then((r) => {
+        if (typeof r === 'number' && r > 0) setGroupToALLRate(r);
+      })
+      .catch(() => {});
+  }, [isOpen, groupCurrency]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -138,6 +165,14 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
   const numAmount = parseFloat(amount) || 0;
   const numRateToALL = settlementCurrency === 'ALL' ? 1 : (parseFloat(fxRateToALL) || 0);
   const amountALL = Math.round(numAmount * numRateToALL * 100) / 100;
+  const amountInGroupCurrency =
+    settlementCurrency === groupCurrency
+      ? Math.round(numAmount * 100) / 100
+      : groupCurrency === 'ALL'
+        ? amountALL
+        : groupToALLRate > 0
+          ? Math.round((amountALL / groupToALLRate) * 100) / 100
+          : amountALL;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,6 +196,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
           fromMemberId: fromMemberId as Id<'groupMembers'>,
           toMemberId: toMemberId as Id<'groupMembers'>,
           amount: numAmount,
+          amountInGroupCurrency,
           amountALL,
           fxRateToALL: numRateToALL,
           currency: settlementCurrency,
@@ -172,6 +208,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
           fromMemberId: fromMemberId as Id<'groupMembers'>,
           toMemberId: toMemberId as Id<'groupMembers'>,
           amount: numAmount,
+          amountInGroupCurrency,
           amountALL,
           fxRateToALL: numRateToALL,
           currency: settlementCurrency,
