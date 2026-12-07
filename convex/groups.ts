@@ -222,6 +222,18 @@ function rebalanceSplits(
   return existing.map((s) => ({ ...s, amountALL: alloc[s.memberId] ?? 0 }));
 }
 
+function resolvePrimaryPayerId(
+  explicitPaidByMemberId: any,
+  normalizedPayers: Array<{ memberId: any; amountALL: number }>
+): any {
+  const explicitMatch = normalizedPayers.find((p) => p.memberId === explicitPaidByMemberId);
+  if (explicitMatch) return explicitMatch.memberId;
+  const largest = normalizedPayers.reduce((best, cur) =>
+    cur.amountALL > best.amountALL ? cur : best
+  );
+  return largest.memberId;
+}
+
 // ---------------------------------------------------------------------------
 // QUERIES
 // ---------------------------------------------------------------------------
@@ -1333,10 +1345,7 @@ export const addExpense = mutation({
       );
       assertSplitsBalance(normalizedPayers, args.amountInALL);
       assertGroupSplitsBalance(normalizedPayers, amountInGroupCurrency);
-      const largest = normalizedPayers.reduce((best, cur) =>
-        cur.amountALL > best.amountALL ? cur : best
-      );
-      primaryPayerId = largest.memberId;
+      primaryPayerId = resolvePrimaryPayerId(args.paidByMemberId, normalizedPayers);
     }
 
     const now = Date.now();
@@ -1466,10 +1475,7 @@ export const updateExpense = mutation({
       );
       assertSplitsBalance(normalizedPayers, args.amountInALL);
       assertGroupSplitsBalance(normalizedPayers, amountInGroupCurrency);
-      const largest = normalizedPayers.reduce((best, cur) =>
-        cur.amountALL > best.amountALL ? cur : best
-      );
-      primaryPayerId = largest.memberId;
+      primaryPayerId = resolvePrimaryPayerId(args.paidByMemberId, normalizedPayers);
     }
 
     const { expenseId, ...updates } = args;
