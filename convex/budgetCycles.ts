@@ -1,6 +1,14 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
+const customAccountValidator = v.object({
+    id: v.string(),
+    name: v.string(),
+    currency: v.string(),
+    nativeBalance: v.number(),
+    lastUpdated: v.optional(v.string()),
+});
+
 export const upsertBudgetCycle = mutation({
     args: {
         localId: v.string(),
@@ -15,7 +23,7 @@ export const upsertBudgetCycle = mutation({
         investmentsALL: v.optional(v.number()),
         sharingALL: v.optional(v.number()),
         plannedBigExpensesALL: v.optional(v.number()),
-        customAccounts: v.optional(v.any()),
+        customAccounts: v.optional(v.array(customAccountValidator)),
         updatedAt: v.string(),
         deleted: v.optional(v.boolean()),
     },
