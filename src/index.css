@@ -1,15 +1,98 @@
 @import "tailwindcss";
 
-@layer base {
-  :root {
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  }
+/*
+ * Archivo is bundled rather than loaded from Google so the app looks right on
+ * its first offline launch. The width axis lets long amounts narrow to fit.
+ */
+@font-face {
+  font-family: 'Archivo Variable';
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url('@fontsource-variable/archivo/files/archivo-latin-ext-wdth-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0;
+}
 
+@font-face {
+  font-family: 'Archivo Variable';
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url('@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+
+/* Every screen draws from these scales, so retuning a colour here retunes the app. */
+@theme {
+  --font-sans: 'Archivo Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Archivo Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  --color-ground: #e4ebe8;
+  --color-panel: #0b4a39;
+  --color-panel-over: #8a1f35;
+
+  --color-slate-50: #f2f6f4;
+  --color-slate-100: #e7eeeb;
+  --color-slate-200: #d3ddd9;
+  --color-slate-300: #a6b5af;
+  --color-slate-400: #64756e;
+  --color-slate-500: #52635c;
+  --color-slate-600: #3f4f49;
+  --color-slate-700: #2b3a35;
+  --color-slate-800: #1c2a25;
+  --color-slate-900: #10201b;
+
+  --color-emerald-50: #e6f5ee;
+  --color-emerald-100: #cdebdd;
+  --color-emerald-200: #a5dac2;
+  --color-emerald-300: #6cc3a0;
+  --color-emerald-400: #35ab80;
+  --color-emerald-500: #119468;
+  --color-emerald-600: #0a7a55;
+  --color-emerald-700: #096347;
+  --color-emerald-800: #0b4a39;
+  --color-emerald-900: #0a382c;
+
+  --color-rose-50: #fcedef;
+  --color-rose-100: #f8d8dd;
+  --color-rose-200: #f0b4be;
+  --color-rose-400: #e06a7f;
+  --color-rose-500: #d0405b;
+  --color-rose-600: #b92b47;
+  --color-rose-700: #9c2139;
+  --color-rose-800: #7d1b2f;
+
+  --color-amber-50: #fbf3df;
+  --color-amber-100: #f6e6bd;
+  --color-amber-200: #ecd18a;
+  --color-amber-300: #dfb650;
+  --color-amber-400: #d19f2c;
+  --color-amber-500: #b98313;
+  --color-amber-600: #986809;
+  --color-amber-700: #7c540a;
+  --color-amber-800: #62430d;
+
+  --color-indigo-50: #ecf2f9;
+  --color-indigo-100: #d9e5f2;
+  --color-indigo-200: #b9cee5;
+  --color-indigo-300: #8fb0d3;
+  --color-indigo-400: #5f8abb;
+  --color-indigo-500: #3f6ea4;
+  --color-indigo-600: #2f5a8c;
+  --color-indigo-700: #264a74;
+  --color-indigo-800: #1f3f66;
+  --color-indigo-900: #182f4c;
+
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.25rem;
+}
+
+@layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--color-ground);
+    color: var(--color-slate-900);
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -19,6 +102,36 @@
   body {
     overflow-x: hidden;
     overscroll-behavior-y: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-emerald-500);
+    outline-offset: 2px;
+  }
+}
+
+/* Amounts: same face as the text, with digits that line up in columns. */
+@utility font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Standalone figures: natural digit spacing, slightly narrowed. */
+@utility figure {
+  font-variant-numeric: proportional-nums;
+  font-stretch: 88%;
+  letter-spacing: -0.02em;
+}
+
+/* Full-screen overlays often sit inside spaced stacks; don't let that spacing shrink them. */
+.fixed.inset-0 {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -37,9 +150,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--color-slate-300);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--color-slate-400);
 }

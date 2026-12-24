@@ -788,8 +788,8 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
           <form onSubmit={handleSubmit} className="space-y-4 min-w-0">
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
-                Description *
+              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                Description
               </label>
               <input
                 type="text"
@@ -803,8 +803,8 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
             <div className="grid grid-cols-2 gap-3 min-w-0">
               <div className="min-w-0">
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
-                  Amount *
+                <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                  Amount
                 </label>
                 <input
                   type="number"
@@ -818,7 +818,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               </div>
 
               <div className="min-w-0">
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+                <label className="block text-[13px] font-semibold text-slate-700 mb-1">
                   Currency
                 </label>
                 <button
@@ -844,7 +844,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-amber-700 text-[10px]">1 {selectedCurrency} =</span>
+                  <span className="text-amber-700 text-[11px]">1 {selectedCurrency} =</span>
                   <input
                     type="number"
                     step="any"
@@ -852,14 +852,14 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                     onChange={(e) => setFxRateToGroup(e.target.value)}
                     className="w-24 px-2 py-1 rounded-xl bg-white border border-amber-300 font-mono text-xs text-amber-900 focus:outline-none focus:border-amber-500"
                   />
-                  <span className="text-amber-700 text-[10px]">{groupCurrency}</span>
+                  <span className="text-amber-700 text-[11px]">{groupCurrency}</span>
                 </div>
               </div>
             )}
 
             <div className="grid grid-cols-2 gap-3 min-w-0">
               <div className="min-w-0">
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+                <label className="block text-[13px] font-semibold text-slate-700 mb-1">
                   Category
                 </label>
                 <button
@@ -874,8 +874,8 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-1 mb-1">
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    Paid By *
+                  <label className="block text-[13px] font-semibold text-slate-700">
+                    Paid By
                   </label>
                   {members.length > 1 && (
                     <button
@@ -892,7 +892,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                           return next;
                         });
                       }}
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md cursor-pointer transition-colors ${
+                      className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md cursor-pointer transition-colors ${
                         multiPayerMode
                           ? 'bg-emerald-100 text-emerald-700'
                           : 'text-emerald-600 hover:bg-emerald-50'
@@ -920,7 +920,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             {multiPayerMode && (
               <div className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 space-y-2.5 animate-in fade-in">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-emerald-600" />
                     Multiple Payers ({selectedCurrency})
                   </span>
@@ -928,7 +928,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                     <button
                       type="button"
                       onClick={handleEvenPayers}
-                      className="px-2 py-0.5 rounded-lg bg-white border border-emerald-200 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                      className="px-2 py-0.5 rounded-lg bg-white border border-emerald-200 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
                     >
                       Even
                     </button>
@@ -939,7 +939,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         members.forEach((m) => (cleared[m._id] = ''));
                         setPayerAmounts(cleared);
                       }}
-                      className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
+                      className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
                     >
                       Clear
                     </button>
@@ -989,14 +989,14 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             {showFoodMetadata && (
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                  <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1">
                     <Utensils className="w-3 h-3 text-emerald-600" />
                     Food Insights
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowFoodAdvanced((v) => !v)}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-slate-300 cursor-pointer transition-colors"
+                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-slate-300 cursor-pointer transition-colors"
                   >
                     {showFoodAdvanced ? 'Hide Advanced' : 'Advanced'}
                   </button>
@@ -1005,7 +1005,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 {showFoodAdvanced && (
                   <div className="space-y-2.5 pt-1 border-t border-slate-200/60 animate-in fade-in">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-semibold text-slate-500">
+                      <span className="text-[11px] font-semibold text-slate-500">
                         Estimated Meals
                       </span>
                       <input
@@ -1028,7 +1028,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                               key={vOpt}
                               type="button"
                               onClick={() => setVendorType(active ? undefined : vOpt)}
-                              className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer ${
+                              className={`px-2.5 py-1 rounded-xl text-[12px] font-semibold transition-all cursor-pointer ${
                                 active
                                   ? 'bg-emerald-600 text-white shadow-xs'
                                   : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
@@ -1049,7 +1049,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                             key={fOpt}
                             type="button"
                             onClick={() => setFoodType(active ? undefined : fOpt)}
-                            className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer ${
+                            className={`px-2.5 py-1 rounded-xl text-[12px] font-semibold transition-all cursor-pointer ${
                               active
                                 ? 'bg-slate-800 text-white shadow-xs'
                                 : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
@@ -1067,7 +1067,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
             {/* Date */}
             <div className="min-w-0">
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
                 Date
               </label>
               <button
@@ -1088,7 +1088,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             </div>
 
             <div className="space-y-2 pt-2 border-t border-slate-100">
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
+              <label className="block text-[13px] font-semibold text-slate-700">
                 Split Option
               </label>
               <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-2xl">
@@ -1197,7 +1197,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
             {splitMode === 'shares' && (
               <div className="space-y-2">
-                <p className="text-[10px] text-slate-400 font-medium">
+                <p className="text-[11px] text-slate-400 font-medium">
                   Set relative shares per person (e.g. 2 shares = double portion).
                 </p>
                 <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
@@ -1208,7 +1208,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                       <div key={m._id} className="flex items-center justify-between gap-2 text-xs">
                         <div className="w-1/2 truncate">
                           <span className="font-semibold text-slate-700 block">{m.name}</span>
-                          <span className="text-[10px] text-slate-400 font-mono">
+                          <span className="text-[11px] text-slate-400 font-mono">
                             {formatCurrency(calculatedGroup, groupCurrency)}
                           </span>
                         </div>
@@ -1250,7 +1250,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             {isPaidBySelf && (
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">
+                  <span className="text-[11px] font-bold text-slate-500 truncate">
                     {[
                       selectedAccount?.name ?? (paidWith === 'Cash' ? 'Cash' : 'Card / Bank'),
                       fundingBucket &&
@@ -1263,7 +1263,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAdvancedDrawer((v) => !v)}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-slate-300 cursor-pointer transition-colors shrink-0"
+                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-slate-300 cursor-pointer transition-colors shrink-0"
                   >
                     {showAdvancedDrawer ? 'Hide Advanced' : 'Advanced'}
                   </button>
@@ -1272,7 +1272,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 {showAdvancedDrawer && (
                   <div className="space-y-3 pt-2 border-t border-slate-200/60 animate-in fade-in">
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-bold text-slate-500 mb-1">
                         Your Payment Method
                       </label>
                       <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
@@ -1310,7 +1310,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
                       {pulseAccounts.length > 0 && (
                         <div className="pt-2 space-y-1">
-                          <p className="text-[10px] text-slate-400">
+                          <p className="text-[11px] text-slate-400">
                             Or another Pulse account. The group split stays the same.
                           </p>
                           <div className="grid grid-cols-2 gap-1.5">
@@ -1332,7 +1332,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                                   }`}
                                 >
                                   <span className="truncate">{acc.name}</span>
-                                  <span className="font-mono text-[10px] opacity-70">{acc.currency}</span>
+                                  <span className="font-mono text-[11px] opacity-70">{acc.currency}</span>
                                 </button>
                               );
                             })}
@@ -1342,7 +1342,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-bold text-slate-500 mb-1">
                         Pulse Budget Sync
                       </label>
                       <button
@@ -1360,7 +1360,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                     </div>
 
                     <div className="space-y-2 pt-1 border-t border-slate-200/60">
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                      <label className="block text-[11px] font-bold text-slate-500">
                         Funding Pool
                       </label>
                       <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
@@ -1425,7 +1425,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting || isDeleting || !title.trim() || numAmount <= 0}
-              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
+              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
             >
               <Check className="w-4 h-4" />
               <span>
@@ -1484,7 +1484,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                   {WEEKDAYS.map((wd) => (
                     <span
                       key={wd}
-                      className="text-[10px] font-bold uppercase tracking-wider text-slate-400 py-1"
+                      className="text-[11px] font-bold text-slate-400 py-1"
                     >
                       {wd}
                     </span>
@@ -1551,7 +1551,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-2xl p-4 space-y-2 font-sans"
               >
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
+                <h4 className="text-xs font-bold text-slate-400 px-2 mb-2">
                   Allowed Currencies
                 </h4>
                 <div className="space-y-1 max-h-60 overflow-y-auto">
@@ -1587,7 +1587,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-2xl p-4 space-y-2 font-sans"
               >
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
+                <h4 className="text-xs font-bold text-slate-400 px-2 mb-2">
                   Select Category
                 </h4>
                 <div className="space-y-1 max-h-60 overflow-y-auto">
@@ -1620,7 +1620,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-2xl p-4 space-y-2 font-sans"
               >
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
+                <h4 className="text-xs font-bold text-slate-400 px-2 mb-2">
                   Select Member
                 </h4>
                 <div className="space-y-1 max-h-60 overflow-y-auto">

@@ -42,9 +42,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
   const popular = GLOBAL_CURRENCIES.filter((c) => c.popular);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-28 font-sans">
+    <div className="min-h-screen bg-ground text-slate-900 pb-28 font-sans">
       <header
-        className="w-full sticky top-0 z-20 border-b border-slate-200 bg-white/80 backdrop-blur-md"
+        className="w-full sticky top-0 z-20 bg-ground"
         style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
       >
         <div className="max-w-md mx-auto pb-3 px-4 flex items-center gap-2">
@@ -60,14 +60,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
       </header>
 
       <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
-        <div className="p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3">
+        <div className="p-5 rounded-3xl bg-white space-y-3">
           <div className="flex items-center gap-2">
             <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
               <Globe className="w-4 h-4 text-emerald-600" />
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">Base Currency</h2>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[12px] text-slate-500">
                 Every aggregate in Divvy and Pulse shows in this currency.
               </p>
             </div>
@@ -107,14 +107,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
             type="button"
             onClick={handleSave}
             disabled={isSaving || selected === prefs?.baseCurrency}
-            className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             {isSaving ? 'Saving…' : savedTick ? 'Saved ✓' : 'Save'}
           </button>
         </div>
 
-        <p className="text-[10px] text-slate-400 px-1">
+        <p className="text-[11px] text-slate-400 px-1">
           Changing base currency affects display only. Every value is still stored in ALL and converted on the fly.
         </p>
       </main>

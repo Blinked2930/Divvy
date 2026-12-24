@@ -8,32 +8,37 @@ interface BottomNavProps {
   onChange: (tab: SplitTab) => void;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ active, onChange }) => {
-  return (
-    <nav className="fixed bottom-0 left-0 right-0 z-30 bg-white/90 backdrop-blur-lg border-t border-slate-200 pb-[env(safe-area-inset-bottom)]">
-      <div className="max-w-md mx-auto grid grid-cols-2 h-16 px-4">
-        <button
-          type="button"
-          onClick={() => onChange('groups')}
-          className={`flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-            active === 'groups' ? 'text-emerald-600 font-bold' : 'text-slate-400 font-medium hover:text-slate-600'
-          }`}
-        >
-          <Users className="w-5 h-5" />
-          <span className="text-[11px]">Groups</span>
-        </button>
+const TABS: { id: SplitTab; label: string; Icon: typeof Users }[] = [
+  { id: 'groups', label: 'Groups', Icon: Users },
+  { id: 'activity', label: 'Activity', Icon: History },
+];
 
-        <button
-          type="button"
-          onClick={() => onChange('activity')}
-          className={`flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-            active === 'activity' ? 'text-emerald-600 font-bold' : 'text-slate-400 font-medium hover:text-slate-600'
-          }`}
-        >
-          <History className="w-5 h-5" />
-          <span className="text-[11px]">Activity</span>
-        </button>
-      </div>
-    </nav>
-  );
-};
+export const BottomNav: React.FC<BottomNavProps> = ({ active, onChange }) => (
+  <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
+    <div className="mx-auto grid max-w-md grid-cols-2 px-4 pt-2 pb-1.5">
+      {TABS.map(({ id, label, Icon }) => {
+        const isActive = active === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onChange(id)}
+            aria-current={isActive ? 'page' : undefined}
+            className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl pb-1 text-[12px] leading-tight transition-colors ${
+              isActive ? 'font-bold text-slate-900' : 'font-medium text-slate-400 hover:text-slate-700'
+            }`}
+          >
+            <span
+              className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors ${
+                isActive ? 'bg-panel text-white' : ''
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+            </span>
+            <span>{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  </nav>
+);

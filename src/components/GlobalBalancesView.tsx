@@ -109,7 +109,7 @@ export const GlobalBalancesView: React.FC<GlobalBalancesViewProps> = ({ onSelect
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">Global Net Position</h3>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[11px] text-slate-400">
                 Across {groupSummaries.length} active group{groupSummaries.length === 1 ? '' : 's'} ({baseCurrency})
               </p>
             </div>
@@ -121,12 +121,12 @@ export const GlobalBalancesView: React.FC<GlobalBalancesViewProps> = ({ onSelect
         </div>
 
         <div className="pt-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+          <p className="text-[11px] font-bold text-slate-400 mb-1">
             Net Settlement Balance
           </p>
           <div className="flex items-baseline gap-2">
             <span
-              className={`text-3xl font-mono font-extrabold tracking-tight ${
+              className={`text-3xl font-mono font-bold tracking-tight ${
                 netPosition > 0
                   ? 'text-emerald-600'
                   : netPosition < 0
@@ -138,7 +138,7 @@ export const GlobalBalancesView: React.FC<GlobalBalancesViewProps> = ({ onSelect
               {fmtBase(netPosition)}
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">
+          <p className="text-[12px] text-slate-500 mt-1">
             {netPosition > 0
               ? 'You are owed more overall than you owe across your trip groups.'
               : netPosition < 0
@@ -149,7 +149,7 @@ export const GlobalBalancesView: React.FC<GlobalBalancesViewProps> = ({ onSelect
 
         <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100">
           <div className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-100">
-            <div className="flex items-center gap-1.5 text-emerald-700 text-[10px] font-bold uppercase tracking-wider mb-1">
+            <div className="flex items-center gap-1.5 text-emerald-700 text-[11px] font-bold mb-1">
               <ArrowDownLeft className="w-3.5 h-3.5" />
               <span>Owed To You</span>
             </div>
@@ -159,7 +159,7 @@ export const GlobalBalancesView: React.FC<GlobalBalancesViewProps> = ({ onSelect
           </div>
 
           <div className="p-3 rounded-2xl bg-rose-50/60 border border-rose-100">
-            <div className="flex items-center gap-1.5 text-rose-700 text-[10px] font-bold uppercase tracking-wider mb-1">
+            <div className="flex items-center gap-1.5 text-rose-700 text-[11px] font-bold mb-1">
               <ArrowUpRight className="w-3.5 h-3.5" />
               <span>You Owe</span>
             </div>
@@ -171,7 +171,7 @@ export const GlobalBalancesView: React.FC<GlobalBalancesViewProps> = ({ onSelect
       </div>
 
       <div className="space-y-2">
-        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
+        <h4 className="text-xs font-bold text-slate-400 px-1">
           Group Breakdown
         </h4>
 
@@ -179,7 +179,7 @@ export const GlobalBalancesView: React.FC<GlobalBalancesViewProps> = ({ onSelect
           <div className="p-8 text-center bg-white rounded-3xl border border-slate-200 shadow-sm space-y-2">
             <Users className="w-8 h-8 text-slate-300 mx-auto" />
             <p className="text-xs font-bold text-slate-600">No Groups Found</p>
-            <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
+            <p className="text-[12px] text-slate-400 max-w-xs mx-auto">
               Join or create a group to start tracking shared expenses and trip balances.
             </p>
           </div>
@@ -205,7 +205,7 @@ export const GlobalBalancesView: React.FC<GlobalBalancesViewProps> = ({ onSelect
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 truncate">{g.name}</p>
-                    <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                    <p className="text-[12px] text-slate-400 flex items-center gap-1 mt-0.5">
                       <Users className="w-3 h-3" />
                       <span>{g.memberCount} member{g.memberCount === 1 ? '' : 's'}</span>
                       <span>·</span>
@@ -228,7 +228,7 @@ export const GlobalBalancesView: React.FC<GlobalBalancesViewProps> = ({ onSelect
                       {g.netBalanceGroup > 0 ? '+' : ''}
                       {formatCurrency(g.netBalanceGroup, g.currency)}
                     </p>
-                    <p className="text-[10px] text-slate-400 font-medium">
+                    <p className="text-[11px] text-slate-400 font-medium">
                       {g.netBalanceGroup > 0
                         ? 'you get back'
                         : g.netBalanceGroup < 0

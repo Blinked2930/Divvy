@@ -257,8 +257,8 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
-              Payer (Who Paid) *
+            <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+              Payer (Who Paid)
             </label>
             <button
               type="button"
@@ -289,8 +289,8 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
           </div>
 
           <div className="relative">
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
-              Recipient (Who Received) *
+            <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+              Recipient (Who Received)
             </label>
             <button
               type="button"
@@ -322,8 +322,8 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
-                Amount *
+              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                Amount
               </label>
               <input
                 type="number"
@@ -337,7 +337,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
             </div>
 
             <div className="relative">
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
                 Currency
               </label>
               <button
@@ -379,7 +379,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
                 <span className="font-mono">{formatCurrency(amountALL, 'ALL')}</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-amber-700 text-[10px]">1 {settlementCurrency} =</span>
+                <span className="text-amber-700 text-[11px]">1 {settlementCurrency} =</span>
                 <input
                   type="number"
                   step="any"
@@ -387,14 +387,14 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
                   onChange={(e) => setFxRateToALL(e.target.value)}
                   className="w-24 px-2 py-1 rounded-xl bg-white border border-amber-300 font-mono text-xs text-amber-900 focus:outline-none focus:border-amber-500"
                 />
-                <span className="text-amber-700 text-[10px]">ALL</span>
+                <span className="text-amber-700 text-[11px]">ALL</span>
               </div>
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-              Payment Method (Syncs to Pulse) *
+            <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
+              Payment Method (Syncs to Pulse)
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -429,7 +429,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
           <button
             type="submit"
             disabled={isSubmitting || numAmount <= 0}
-            className="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
+            className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
           >
             {isSubmitting ? (
               <Loader2 className="w-4 h-4 animate-spin" />
