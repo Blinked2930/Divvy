@@ -85,7 +85,10 @@ export async function fetchExchangeRate(fromCurrency: string, toCurrency: string
   }
 
   try {
-    const res = await fetch(`https://open.er-api.com/v6/latest/${from}`);
+    const res = await fetch(`https://open.er-api.com/v6/latest/${from}`, {
+      // Saving waits for this, so a stalled connection must not hold it up for long.
+      signal: AbortSignal.timeout?.(6000),
+    });
     if (!res.ok) throw new Error('FX rate fetch failed');
     const data = await res.json();
     const rate = data?.rates?.[to];

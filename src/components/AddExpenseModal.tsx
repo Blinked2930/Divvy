@@ -68,12 +68,19 @@ export const DIVVY_CATEGORIES = [
   'Personal',
   'Health & Wellness',
   'Social & Fun',
-  'Travel',
-  'Savings',
-  'Investments',
-  'Sharing',
   'Other',
 ] as const;
+
+/**
+ * Buckets used to be offered as categories too. Older expenses, and ones logged
+ * in Pulse, still carry these names, and Pulse reads the bucket from them.
+ */
+const BUCKET_CATEGORIES: Readonly<Record<string, FundingBucket>> = {
+  Travel: 'travel',
+  Savings: 'savings',
+  Investments: 'investments',
+  Sharing: 'sharing',
+};
 
 const FOOD_TYPES = ['Grocery', 'Ready Meal', 'Snack', 'Beverage'] as const;
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const;
@@ -87,7 +94,7 @@ function getVendorOptionsForCategory(category: string): string[] {
 function normalizeDivvyCategory(raw?: string): string {
   if (!raw) return 'Other';
   const trimmed = raw.trim();
-  const exact = DIVVY_CATEGORIES.find((c) => c.toLowerCase() === trimmed.toLowerCase());
+  const exact = [...DIVVY_CATEGORIES, ...Object.keys(BUCKET_CATEGORIES)].find((c) => c.toLowerCase() === trimmed.toLowerCase());
   if (exact) return exact;
   const s = trimmed.toLowerCase();
   if (s.includes('grocer')) return 'Groceries';
@@ -171,6 +178,10 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     initialExpense?.currency || groupCurrency
   );
   const [fxRateToGroup, setFxRateToGroup] = useState<string>('1');
+  // Which currency each rate was loaded for. Saving waits until they match, since
+  // the placeholder rates would record a wrong amount.
+  const [fxRateFor, setFxRateFor] = useState<string | null>(null);
+  const [groupRateFor, setGroupRateFor] = useState<string | null>(null);
   const [groupToALLRate, setGroupToALLRate] = useState<number>(groupCurrency === 'ALL' ? 1 : 100);
   const [category, setCategory] = useState(normalizeDivvyCategory(initialExpense?.category));
   const [expenseDate, setExpenseDate] = useState<string>(() =>
@@ -389,6 +400,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     if (!isOpen) return;
     if (selectedCurrency === groupCurrency) {
       setFxRateToGroup('1');
+      setFxRateFor(null);
       return;
     }
     if (
@@ -396,11 +408,19 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       initialExpense.currency === selectedCurrency &&
       initialExpense.fxRateToGroup
     ) {
+      setFxRateToGroup(String(initialExpense.fxRateToGroup));
+      setFxRateFor(selectedCurrency);
       return;
     }
+    let active = true;
     fetchExchangeRate(selectedCurrency, groupCurrency).then((rate: number) => {
+      if (!active) return;
       setFxRateToGroup(String(Math.round(rate * 10000) / 10000));
+      setFxRateFor(selectedCurrency);
     });
+    return () => {
+      active = false;
+    };
   }, [isOpen, selectedCurrency, groupCurrency, initialExpense]);
 
   useEffect(() => {
@@ -409,11 +429,20 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       setGroupToALLRate(1);
       return;
     }
+    let active = true;
     fetchExchangeRate(groupCurrency, 'ALL').then((rate: number) => {
+      if (!active) return;
       setGroupToALLRate(rate);
+      setGroupRateFor(groupCurrency);
     });
+    return () => {
+      active = false;
+    };
   }, [isOpen, groupCurrency]);
 
+  const ratesReady =
+    (selectedCurrency === groupCurrency || fxRateFor === selectedCurrency) &&
+    (groupCurrency === 'ALL' || groupRateFor === groupCurrency);
   const numAmount = parseFloat(amount) || 0;
   const numRateToGroup = selectedCurrency === groupCurrency ? 1 : parseFloat(fxRateToGroup) || 0;
   const amountInGroupCurrency = Math.round(numAmount * numRateToGroup * 100) / 100;
@@ -457,7 +486,18 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const vendorOptions = getVendorOptionsForCategory(category);
   const todayIso = toLocalDateInputValue(Date.now());
 
+  // An older expense keeps its bucket category until someone picks another one.
+  const savedCategory = normalizeDivvyCategory(initialExpense?.category);
+  const categoryOptions: string[] =
+    initialExpense && savedCategory in BUCKET_CATEGORIES
+      ? [...DIVVY_CATEGORIES, savedCategory]
+      : [...DIVVY_CATEGORIES];
+
   const handleSelectCategory = (nextCat: string) => {
+    // Moving off a bucket category keeps the money coming from that bucket.
+    if (category in BUCKET_CATEGORIES && !(nextCat in BUCKET_CATEGORIES) && !fundingBucket) {
+      setFundingBucket(BUCKET_CATEGORIES[category]);
+    }
     setCategory(nextCat);
     if (nextCat !== 'Groceries' && nextCat !== 'Eating Out') {
       setVendorType(undefined);
@@ -520,6 +560,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ratesReady || isSubmitting) return;
     setErrorMsg(null);
 
     if (!title.trim() || numAmount <= 0) {
@@ -1442,17 +1483,19 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
             <button
               type="submit"
-              disabled={isSubmitting || isDeleting || !title.trim() || numAmount <= 0}
+              disabled={isSubmitting || isDeleting || !ratesReady || !title.trim() || numAmount <= 0}
               className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>
                 {isSubmitting
                   ? 'Saving...'
-                  : initialExpense
-                    ? 'Update Expense'
-                    : 'Save Expense'}
-                {!isSubmitting && numAmount > 0 && ` · ${formatCurrency(numAmount, selectedCurrency)}`}
+                  : !ratesReady && numAmount > 0
+                    ? 'Getting the exchange rate…'
+                    : initialExpense
+                      ? 'Update Expense'
+                      : 'Save Expense'}
+                {!isSubmitting && ratesReady && numAmount > 0 && ` · ${formatCurrency(numAmount, selectedCurrency)}`}
               </span>
             </button>
             </div>
@@ -1611,7 +1654,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                   Select Category
                 </h4>
                 <div className="space-y-1 max-h-60 overflow-y-auto">
-                  {DIVVY_CATEGORIES.map((cat) => (
+                  {categoryOptions.map((cat) => (
                     <button
                       key={cat}
                       type="button"

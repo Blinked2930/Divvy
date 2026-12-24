@@ -48,6 +48,10 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
   const [settlementCurrency, setSettlementCurrency] = useState<string>(groupCurrency);
   const [fxRateToALL, setFxRateToALL] = useState<string>('1');
   const [groupToALLRate, setGroupToALLRate] = useState<number>(groupCurrency === 'ALL' ? 1 : 100);
+  // Which currency each rate above was loaded for. Saving waits until they match:
+  // the placeholder rates would record a wrong Lek amount.
+  const [fxRateFor, setFxRateFor] = useState<string | null>(null);
+  const [groupRateFor, setGroupRateFor] = useState<string | null>(null);
   const [amount, setAmount] = useState<string>('');
   const [paidWith, setPaidWith] = useState<'Cash' | 'Card'>('Cash');
   const [showFromDropdown, setShowFromDropdown] = useState(false);
@@ -68,7 +72,10 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
     }
     fetchExchangeRate(groupCurrency, 'ALL')
       .then((r) => {
-        if (typeof r === 'number' && r > 0) setGroupToALLRate(r);
+        if (typeof r === 'number' && r > 0) {
+          setGroupToALLRate(r);
+          setGroupRateFor(groupCurrency);
+        }
       })
       .catch(() => {});
   }, [isOpen, groupCurrency]);
@@ -99,6 +106,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
       setSettlementCurrency(cur);
       setAmount(String(nativeAmt));
       setFxRateToALL(String(rate));
+      setFxRateFor(cur);
       setPaidWith(initialSettlement.paidWith || 'Card');
       return;
     }
@@ -108,22 +116,10 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
     setToMemberId(initialToMemberId ?? members[1]?._id ?? members[0]?._id ?? '');
     setSettlementCurrency(groupCurrency);
     setAmount('');
+    setFxRateFor(null);
     setPaidWith('Cash');
     // `members` is left out on purpose: a live update must not wipe a half-filled form.
   }, [isOpen, initialSettlement, initialFromMemberId, initialToMemberId, groupCurrency]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    if (groupCurrency === 'ALL') {
-      setGroupToALLRate(1);
-      return;
-    }
-    fetchExchangeRate(groupCurrency, 'ALL')
-      .then((r) => {
-        if (typeof r === 'number' && r > 0) setGroupToALLRate(r);
-      })
-      .catch(() => {});
-  }, [isOpen, groupCurrency]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -132,6 +128,11 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
       initialSettlement &&
       settlementCurrency === (initialSettlement.currency || groupCurrency)
     ) {
+      // Back to the saved currency after trying another: put its saved rate back.
+      const { amount: saved, amountALL: savedALL, fxRateToALL: savedRate } = initialSettlement;
+      const rate = savedRate ?? (saved && saved > 0 ? Math.round((savedALL / saved) * 10000) / 10000 : 1);
+      setFxRateToALL(String(settlementCurrency === 'ALL' ? 1 : rate));
+      setFxRateFor(settlementCurrency);
       return;
     }
 
@@ -150,6 +151,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
 
       const cleanRate = Math.round(rate * 10000) / 10000;
       setFxRateToALL(String(cleanRate));
+      setFxRateFor(settlementCurrency);
 
       if (!initialSettlement) {
         if (initialAmountALL && initialAmountALL > 0) {
@@ -189,8 +191,13 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
           ? Math.round((amountALL / groupToALLRate) * 100) / 100
           : amountALL;
 
+  const ratesReady =
+    (settlementCurrency === 'ALL' || fxRateFor === settlementCurrency) &&
+    (settlementCurrency === groupCurrency || groupCurrency === 'ALL' || groupRateFor === groupCurrency);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ratesReady || isSubmitting) return;
     setError(null);
 
     if (!fromMemberId || !toMemberId || fromMemberId === toMemberId) {
@@ -443,7 +450,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
 
           <button
             type="submit"
-            disabled={isSubmitting || numAmount <= 0}
+            disabled={isSubmitting || !ratesReady || numAmount <= 0}
             className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
           >
             {isSubmitting ? (
@@ -454,11 +461,13 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
             <span>
               {isSubmitting
                 ? 'Saving...'
-                : isEditing
-                  ? 'Save Changes'
-                  : numAmount > 0
-                    ? `Record ${formatCurrency(numAmount, settlementCurrency)}`
-                    : 'Record Payment'}
+                : !ratesReady
+                  ? 'Getting the exchange rate…'
+                  : isEditing
+                    ? 'Save Changes'
+                    : numAmount > 0
+                      ? `Record ${formatCurrency(numAmount, settlementCurrency)}`
+                      : 'Record Payment'}
             </span>
           </button>
         </form>
