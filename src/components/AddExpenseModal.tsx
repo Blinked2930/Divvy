@@ -51,12 +51,6 @@ export const FUNDING_BUCKETS: ReadonlyArray<{ id: FundingBucket; label: string }
   { id: 'sharing', label: 'Sharing' },
 ];
 
-interface PulseAccount {
-  id: string;
-  name: string;
-  currency: string;
-}
-
 type SplitMode = 'equal' | 'exact' | 'shares';
 
 export const DIVVY_CATEGORIES = [
@@ -161,13 +155,13 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const updateExpenseMutation = useMutation((api as any).groups?.updateExpense);
   const deleteExpenseMutation = useMutation((api as any).groups?.deleteExpense);
 
-  // The signed-in user's own Pulse auxiliary accounts, from their latest cycle.
+  // Bucket date windows from the signed-in user's latest Pulse cycle.
   const pulseCycles = useQuery(api.budgetCycles.getRemoteBudgetCycles, isOpen ? {} : 'skip');
-  const pulseAccounts = useMemo<PulseAccount[]>(() => {
+  const bucketRules = useMemo(() => {
     const latest = (pulseCycles ?? [])
       .filter((c) => !c.deleted)
       .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
-    return latest?.customAccounts ?? [];
+    return latest?.bucketRules ?? [];
   }, [pulseCycles]);
 
   const memberIdsKey = members.map((m) => m._id).join('|');
@@ -204,13 +198,13 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const [fundingBucket, setFundingBucket] = useState<FundingBucket | undefined>(
     initialExpense?.fundingBucket
   );
+  // No longer offered. Older expenses keep theirs until a payment method is picked.
   const [customAccountId, setCustomAccountId] = useState<string | undefined>(
     initialExpense?.customAccountId
   );
   const [showAdvancedDrawer, setShowAdvancedDrawer] = useState<boolean>(
     Boolean(
-      initialExpense?.fundingBucket ||
-        initialExpense?.customAccountId ||
+      initialExpense?.customAccountId ||
         initialExpense?.syncToPulse === false
     )
   );
@@ -321,8 +315,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       setCustomAccountId(initialExpense.customAccountId);
       setShowAdvancedDrawer(
         Boolean(
-          initialExpense.fundingBucket ||
-            initialExpense.customAccountId ||
+          initialExpense.customAccountId ||
             initialExpense.syncToPulse === false
         )
       );
@@ -484,6 +477,12 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
   const showFoodMetadata = category === 'Groceries' || category === 'Eating Out';
   const vendorOptions = getVendorOptionsForCategory(category);
+  // Pulse sends everything dated in a window to its bucket, so daily spending isn't on offer then.
+  const windowBucket = bucketRules.find(
+    (r) => r.enabled && expenseDate >= r.startDate && expenseDate <= r.endDate
+  )?.bucket;
+  const defaultBucket: FundingBucket | undefined = windowBucket ?? BUCKET_CATEGORIES[category];
+  const activeBucket = fundingBucket ?? defaultBucket;
   const todayIso = toLocalDateInputValue(Date.now());
 
   // An older expense keeps its bucket category until someone picks another one.
@@ -741,7 +740,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         paidByMemberId: resolvedPaidByMemberId,
         payers: resolvedPayers,
         ...(isPaidBySelf
-          ? { paidWith, fundingBucket, syncToPulse }
+          ? { paidWith, fundingBucket: fundingBucket ?? windowBucket, syncToPulse }
           : keepPayerSettings
             ? {
                 paidWith: initialExpense.paidWith,
@@ -770,7 +769,6 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         await addExpenseMutation({
           groupId,
           ...payload,
-          customAccountId: isPaidBySelf ? customAccountId : undefined,
         });
       }
 
@@ -788,7 +786,6 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   };
 
   const paidByName = members.find((m) => m._id === paidByMemberId)?.name || 'Select member';
-  const selectedAccount = pulseAccounts.find((a) => a.id === customAccountId);
 
   return (
     <>
@@ -1303,19 +1300,51 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               </div>
             )}
 
-            {/* Private Advanced Drawer: Payment Method + Pulse Budget + Daily/Bucket Account */}
+            {isPaidBySelf && (
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Take it from
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    ...(defaultBucket ? [] : [{ id: undefined, label: 'Daily spending' }]),
+                    ...FUNDING_BUCKETS,
+                  ].map((b) => {
+                    const active = activeBucket === b.id;
+                    return (
+                      <button
+                        key={b.label}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setFundingBucket(b.id)}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                          active
+                            ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                            : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                        }`}
+                      >
+                        {b.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {windowBucket && (
+                  <p className="mt-1.5 text-[11px] text-slate-500">
+                    Your {FUNDING_BUCKETS.find((b) => b.id === windowBucket)?.label} dates in Pulse cover this day.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Payment method and whether Pulse counts it */}
             {isPaidBySelf && (
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">
                     {[
-                      selectedAccount?.name ?? (paidWith === 'Cash' ? 'Cash' : 'Card / Bank'),
-                      fundingBucket &&
-                        `Bucket: ${FUNDING_BUCKETS.find((b) => b.id === fundingBucket)?.label}`,
+                      customAccountId ? 'Other account' : paidWith === 'Cash' ? 'Cash' : 'Card / Bank',
                       syncToPulse ? 'Pulse Counted' : 'Pulse Excluded',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    ].join(' · ')}
                   </span>
                   <button
                     type="button"
@@ -1340,7 +1369,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                             setCustomAccountId(undefined);
                           }}
                           className={`py-1.5 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                            paidWith === 'Card' && !selectedAccount
+                            paidWith === 'Card' && !customAccountId
                               ? 'bg-white text-slate-900 shadow-xs'
                               : 'text-slate-500 hover:text-slate-700'
                           }`}
@@ -1355,7 +1384,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                             setCustomAccountId(undefined);
                           }}
                           className={`py-1.5 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                            paidWith === 'Cash' && !selectedAccount
+                            paidWith === 'Cash' && !customAccountId
                               ? 'bg-white text-slate-900 shadow-xs'
                               : 'text-slate-500 hover:text-slate-700'
                           }`}
@@ -1364,38 +1393,6 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                           Cash
                         </button>
                       </div>
-
-                      {pulseAccounts.length > 0 && (
-                        <div className="pt-2 space-y-1">
-                          <p className="text-[10px] text-slate-400">
-                            Or another Pulse account. The group split stays the same.
-                          </p>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            {pulseAccounts.map((acc) => {
-                              const active = acc.id === customAccountId;
-                              return (
-                                <button
-                                  key={acc.id}
-                                  type="button"
-                                  aria-pressed={active}
-                                  onClick={() => {
-                                    setPaidWith('Card');
-                                    setCustomAccountId(active ? undefined : acc.id);
-                                  }}
-                                  className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-all ${
-                                    active
-                                      ? 'bg-indigo-50 border-indigo-400 text-indigo-800'
-                                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                                  }`}
-                                >
-                                  <span className="truncate">{acc.name}</span>
-                                  <span className="font-mono text-[10px] opacity-70">{acc.currency}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
                     </div>
 
                     <div>
@@ -1414,58 +1411,6 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         {syncToPulse && <Check className="w-3.5 h-3.5 shrink-0" />}
                         <span>{syncToPulse ? 'Counted in Pulse Budget' : 'Excluded from Pulse Budget'}</span>
                       </button>
-                    </div>
-
-                    <div className="space-y-2 pt-1 border-t border-slate-200/60">
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        Funding Pool
-                      </label>
-                      <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
-                        <button
-                          type="button"
-                          onClick={() => setFundingBucket(undefined)}
-                          className={`py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                            !fundingBucket
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-500 hover:text-slate-700'
-                          }`}
-                        >
-                          Daily Spending
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setFundingBucket(fundingBucket ?? 'travel')}
-                          className={`py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                            fundingBucket
-                              ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'text-slate-500 hover:text-slate-700'
-                          }`}
-                        >
-                          Bucket Account
-                        </button>
-                      </div>
-
-                      {fundingBucket && (
-                        <div className="grid grid-cols-2 gap-1.5 pt-1">
-                          {FUNDING_BUCKETS.map((b) => {
-                            const active = fundingBucket === b.id;
-                            return (
-                              <button
-                                key={b.id}
-                                type="button"
-                                onClick={() => setFundingBucket(b.id)}
-                                className={`py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all ${
-                                  active
-                                    ? 'bg-indigo-50 border-indigo-400 text-indigo-800'
-                                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                                }`}
-                              >
-                                {b.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
                     </div>
                   </div>
                 )}
