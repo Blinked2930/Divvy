@@ -10,6 +10,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Registered in src/appUpdates.ts, which also handles checking and reloading
+      injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.svg', 'icons/*.png'],
       manifest: {
         name: 'Divvy — Expense & Debt Splitting',
@@ -41,6 +43,10 @@ export default defineConfig({
         ]
       },
       workbox: {
+        // Let a new version take over open pages instead of waiting for them to close
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}']
       }
     })
