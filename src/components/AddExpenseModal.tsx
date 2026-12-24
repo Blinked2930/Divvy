@@ -1,6 +1,6 @@
 // src/components/AddExpenseModal.tsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { useMutation } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import { useUser } from '@clerk/clerk-react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
@@ -50,6 +50,12 @@ export const FUNDING_BUCKETS: ReadonlyArray<{ id: FundingBucket; label: string }
   { id: 'investments', label: 'Investments' },
   { id: 'sharing', label: 'Sharing' },
 ];
+
+interface PulseAccount {
+  id: string;
+  name: string;
+  currency: string;
+}
 
 type SplitMode = 'equal' | 'exact' | 'shares';
 
@@ -148,6 +154,15 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const updateExpenseMutation = useMutation((api as any).groups?.updateExpense);
   const deleteExpenseMutation = useMutation((api as any).groups?.deleteExpense);
 
+  // The signed-in user's own Pulse auxiliary accounts, from their latest cycle.
+  const pulseCycles = useQuery(api.budgetCycles.getRemoteBudgetCycles, isOpen ? {} : 'skip');
+  const pulseAccounts = useMemo<PulseAccount[]>(() => {
+    const latest = (pulseCycles ?? [])
+      .filter((c) => !c.deleted)
+      .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+    return latest?.customAccounts ?? [];
+  }, [pulseCycles]);
+
   const [title, setTitle] = useState(initialExpense?.title || initialExpense?.description || '');
   const [amount, setAmount] = useState(initialExpense ? String(initialExpense.amount) : '');
   const [selectedCurrency, setSelectedCurrency] = useState<string>(
@@ -176,8 +191,15 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const [fundingBucket, setFundingBucket] = useState<FundingBucket | undefined>(
     initialExpense?.fundingBucket
   );
+  const [customAccountId, setCustomAccountId] = useState<string | undefined>(
+    initialExpense?.customAccountId
+  );
   const [showAdvancedDrawer, setShowAdvancedDrawer] = useState<boolean>(
-    Boolean(initialExpense?.fundingBucket || initialExpense?.syncToPulse === false)
+    Boolean(
+      initialExpense?.fundingBucket ||
+        initialExpense?.customAccountId ||
+        initialExpense?.syncToPulse === false
+    )
   );
   const [syncToPulse, setSyncToPulse] = useState<boolean>(initialExpense?.syncToPulse !== false);
 
@@ -283,7 +305,14 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       }
       setPaidWith(initialExpense.paidWith || 'Card');
       setFundingBucket(initialExpense.fundingBucket);
-      setShowAdvancedDrawer(Boolean(initialExpense.fundingBucket || initialExpense.syncToPulse === false));
+      setCustomAccountId(initialExpense.customAccountId);
+      setShowAdvancedDrawer(
+        Boolean(
+          initialExpense.fundingBucket ||
+            initialExpense.customAccountId ||
+            initialExpense.syncToPulse === false
+        )
+      );
       setSyncToPulse(initialExpense.syncToPulse !== false);
       setVendorType(initialExpense.vendorType);
       setFoodType(initialExpense.foodType);
@@ -334,6 +363,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       setMultiPayerMode(false);
       setPaidWith('Card');
       setFundingBucket(undefined);
+      setCustomAccountId(undefined);
       setShowAdvancedDrawer(false);
       setSyncToPulse(true);
       setVendorType(undefined);
@@ -635,6 +665,17 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
     const resolvedTimestamp = fromLocalDateInputValue(expenseDate, initialExpense?.timestamp);
 
+    // Payment method, bucket and account are private to whoever paid. When someone
+    // else edits that expense, keep them; only drop them if you stopped being the payer.
+    const initialPaidBySelf =
+      Boolean(selfMember && initialExpense) &&
+      (Array.isArray(initialExpense.payers) && initialExpense.payers.length > 0
+        ? initialExpense.payers.some(
+            (p: any) => p.memberId === selfMember?._id && p.amountALL > 0
+          )
+        : initialExpense.paidByMemberId === selfMember?._id);
+    const keepPayerSettings = Boolean(initialExpense) && !initialPaidBySelf;
+
     setIsSubmitting(true);
     try {
       const fxRateToALL =
@@ -654,10 +695,16 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         estimatedMeals: validMeals,
         paidByMemberId: resolvedPaidByMemberId,
         payers: resolvedPayers,
-        paidWith: isPaidBySelf ? paidWith : undefined,
-        fundingBucket: isPaidBySelf && showAdvancedDrawer ? fundingBucket : undefined,
+        ...(isPaidBySelf
+          ? { paidWith, fundingBucket, syncToPulse }
+          : keepPayerSettings
+            ? {
+                paidWith: initialExpense.paidWith,
+                fundingBucket: initialExpense.fundingBucket,
+                syncToPulse: initialExpense.syncToPulse,
+              }
+            : { paidWith: undefined, fundingBucket: undefined, syncToPulse: true }),
         isBigExpense: false,
-        syncToPulse: isPaidBySelf ? syncToPulse : true,
         timestamp: resolvedTimestamp,
         splitType: splitMode,
         splits,
@@ -667,11 +714,18 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         await updateExpenseMutation({
           expenseId: (initialExpense._id || initialExpense.id) as Id<'groupExpenses'>,
           ...payload,
+          // null clears it; undefined leaves the payer's choice untouched.
+          customAccountId: isPaidBySelf
+            ? customAccountId ?? null
+            : keepPayerSettings
+              ? undefined
+              : null,
         });
       } else {
         await addExpenseMutation({
           groupId,
           ...payload,
+          customAccountId: isPaidBySelf ? customAccountId : undefined,
         });
       }
 
@@ -689,6 +743,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   };
 
   const paidByName = members.find((m) => m._id === paidByMemberId)?.name || 'Select member';
+  const selectedAccount = pulseAccounts.find((a) => a.id === customAccountId);
 
   return (
     <>
@@ -1196,9 +1251,14 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">
-                    {fundingBucket
-                      ? `Bucket: ${FUNDING_BUCKETS.find((b) => b.id === fundingBucket)?.label}`
-                      : `${paidWith === 'Cash' ? 'Cash' : 'Card / Bank'} · ${syncToPulse ? 'Pulse Counted' : 'Pulse Excluded'}`}
+                    {[
+                      selectedAccount?.name ?? (paidWith === 'Cash' ? 'Cash' : 'Card / Bank'),
+                      fundingBucket &&
+                        `Bucket: ${FUNDING_BUCKETS.find((b) => b.id === fundingBucket)?.label}`,
+                      syncToPulse ? 'Pulse Counted' : 'Pulse Excluded',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                   <button
                     type="button"
@@ -1218,9 +1278,12 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                       <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
                         <button
                           type="button"
-                          onClick={() => setPaidWith('Card')}
+                          onClick={() => {
+                            setPaidWith('Card');
+                            setCustomAccountId(undefined);
+                          }}
                           className={`py-1.5 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                            paidWith === 'Card'
+                            paidWith === 'Card' && !selectedAccount
                               ? 'bg-white text-slate-900 shadow-xs'
                               : 'text-slate-500 hover:text-slate-700'
                           }`}
@@ -1230,9 +1293,12 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setPaidWith('Cash')}
+                          onClick={() => {
+                            setPaidWith('Cash');
+                            setCustomAccountId(undefined);
+                          }}
                           className={`py-1.5 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                            paidWith === 'Cash'
+                            paidWith === 'Cash' && !selectedAccount
                               ? 'bg-white text-slate-900 shadow-xs'
                               : 'text-slate-500 hover:text-slate-700'
                           }`}
@@ -1241,6 +1307,38 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                           Cash
                         </button>
                       </div>
+
+                      {pulseAccounts.length > 0 && (
+                        <div className="pt-2 space-y-1">
+                          <p className="text-[10px] text-slate-400">
+                            Or another Pulse account. The group split stays the same.
+                          </p>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {pulseAccounts.map((acc) => {
+                              const active = acc.id === customAccountId;
+                              return (
+                                <button
+                                  key={acc.id}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => {
+                                    setPaidWith('Card');
+                                    setCustomAccountId(active ? undefined : acc.id);
+                                  }}
+                                  className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-all ${
+                                    active
+                                      ? 'bg-indigo-50 border-indigo-400 text-indigo-800'
+                                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                                  }`}
+                                >
+                                  <span className="truncate">{acc.name}</span>
+                                  <span className="font-mono text-[10px] opacity-70">{acc.currency}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div>

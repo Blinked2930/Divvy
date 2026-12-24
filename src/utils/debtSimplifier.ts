@@ -32,11 +32,15 @@ export function calculateMemberBalances(
   for (const exp of expenses) {
     if (exp.deleted) continue;
 
-    // Payer gets credited with amountInALL
-    const payerStats = balanceMap.get(exp.paidByMemberId);
-    if (payerStats) {
-      payerStats.netBalanceALL += exp.amountInALL;
-      payerStats.totalPaidALL += exp.amountInALL;
+    // Each payer gets credited with what they paid
+    const payers = exp.payers?.length
+      ? exp.payers
+      : [{ memberId: exp.paidByMemberId, amountALL: exp.amountInALL }];
+    for (const payer of payers) {
+      const payerStats = balanceMap.get(payer.memberId);
+      if (!payerStats) continue;
+      payerStats.netBalanceALL += payer.amountALL;
+      payerStats.totalPaidALL += payer.amountALL;
     }
 
     // Split participants get debited with their split share

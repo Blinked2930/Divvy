@@ -30,6 +30,7 @@ export interface GroupExpense {
   category?: string;
   paidByMemberId: Id<"groupMembers">;
   paidByUserId?: string;
+  payers?: Array<{ memberId: Id<"groupMembers">; amountGroup?: number; amountALL: number }>;
   splitType: "equal" | "exact" | "shares";
   splits: SplitItem[];
   timestamp: number;

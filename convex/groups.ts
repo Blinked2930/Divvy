@@ -1297,6 +1297,7 @@ export const addExpense = mutation({
     ),
     paidWith: v.optional(v.union(v.literal("Cash"), v.literal("Card"))),
     fundingBucket: fundingBucketValidator,
+    customAccountId: v.optional(v.string()),
     isBigExpense: v.optional(v.boolean()),
     syncToPulse: v.optional(v.boolean()),
     pulseSourceExpenseId: v.optional(v.string()),
@@ -1378,6 +1379,7 @@ export const addExpense = mutation({
       splits: normalizedSplits,
       paidWith: args.paidWith ?? "Card",
       fundingBucket: args.fundingBucket,
+      customAccountId: args.customAccountId,
       isBigExpense: args.isBigExpense ?? false,
       syncToPulse: args.syncToPulse ?? true,
       pulseSourceExpenseId: args.pulseSourceExpenseId,
@@ -1426,6 +1428,8 @@ export const updateExpense = mutation({
     ),
     paidWith: v.optional(v.union(v.literal("Cash"), v.literal("Card"))),
     fundingBucket: fundingBucketValidator,
+    // null clears the account; omitting it keeps the stored one.
+    customAccountId: v.optional(v.union(v.string(), v.null())),
     isBigExpense: v.optional(v.boolean()),
     syncToPulse: v.optional(v.boolean()),
     timestamp: v.optional(v.number()),
@@ -1499,6 +1503,10 @@ export const updateExpense = mutation({
       splits: normalizedSplits,
       paidWith: args.paidWith ?? existing.paidWith ?? "Card",
       fundingBucket: args.fundingBucket,
+      customAccountId:
+        args.customAccountId === undefined
+          ? existing.customAccountId
+          : args.customAccountId ?? undefined,
       isBigExpense: args.isBigExpense ?? existing.isBigExpense ?? false,
       syncToPulse: args.syncToPulse ?? existing.syncToPulse ?? true,
       timestamp: args.timestamp ?? existing.timestamp,

@@ -56,6 +56,23 @@ export default defineSchema({
     investmentsALL: v.optional(v.number()),
     sharingALL: v.optional(v.number()),
     plannedBigExpensesALL: v.optional(v.number()),
+    bucketRules: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          bucket: v.union(
+            v.literal("travel"),
+            v.literal("savings"),
+            v.literal("investments"),
+            v.literal("sharing")
+          ),
+          startDate: v.string(),
+          endDate: v.string(),
+          effectiveStartDate: v.optional(v.string()),
+          enabled: v.boolean(),
+        })
+      )
+    ),
     customAccounts: v.optional(
       v.array(
         v.object({
@@ -181,6 +198,8 @@ export default defineSchema({
     paidWith: v.optional(v.union(v.literal("Cash"), v.literal("Card"))),
     fundingBucket: fundingBucketValidator,
     isBigExpense: v.optional(v.boolean()),
+    // Payer's own Pulse auxiliary account (BudgetCycle.customAccounts[].id).
+    customAccountId: v.optional(v.string()),
     syncToPulse: v.optional(v.boolean()),
     pulseSourceExpenseId: v.optional(v.string()),
     timestamp: v.number(),

@@ -9,6 +9,20 @@ const customAccountValidator = v.object({
     lastUpdated: v.optional(v.string()),
 });
 
+const bucketRuleValidator = v.object({
+  id: v.string(),
+  bucket: v.union(
+    v.literal("travel"),
+    v.literal("savings"),
+    v.literal("investments"),
+    v.literal("sharing")
+  ),
+  startDate: v.string(),
+  endDate: v.string(),
+  effectiveStartDate: v.optional(v.string()),
+  enabled: v.boolean(),
+});
+
 export const upsertBudgetCycle = mutation({
     args: {
         localId: v.string(),
@@ -23,6 +37,7 @@ export const upsertBudgetCycle = mutation({
         investmentsALL: v.optional(v.number()),
         sharingALL: v.optional(v.number()),
         plannedBigExpensesALL: v.optional(v.number()),
+        bucketRules: v.optional(v.array(bucketRuleValidator)),
         customAccounts: v.optional(v.array(customAccountValidator)),
         updatedAt: v.string(),
         deleted: v.optional(v.boolean()),
