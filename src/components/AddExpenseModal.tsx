@@ -163,6 +163,8 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     return latest?.customAccounts ?? [];
   }, [pulseCycles]);
 
+  const memberIdsKey = members.map((m) => m._id).join('|');
+
   const [title, setTitle] = useState(initialExpense?.title || initialExpense?.description || '');
   const [amount, setAmount] = useState(initialExpense ? String(initialExpense.amount) : '');
   const [selectedCurrency, setSelectedCurrency] = useState<string>(
@@ -379,7 +381,9 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     setPayerAmounts(initialPayerAmts);
     setShowDatePopover(false);
     setErrorMsg(null);
-  }, [isOpen, groupCurrency, initialExpense, members, user?.id]);
+    // Keyed on who is in the group, not the array: every live update to the group
+    // delivers a new array, and that must not wipe a half-filled form.
+  }, [isOpen, groupCurrency, initialExpense, memberIdsKey, user?.id]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -794,6 +798,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               <input
                 type="text"
                 required
+                autoFocus={!initialExpense}
                 placeholder="e.g. Dinner, Taxi, Groceries"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -809,6 +814,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 <input
                   type="number"
                   step="any"
+                  inputMode="decimal"
                   required
                   placeholder="0.00"
                   value={amount}
@@ -1132,7 +1138,16 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             </div>
 
             {splitMode === 'equal' && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-2">
+                {numAmount > 0 && selectedMemberIds.length > 0 && (
+                  <p className="text-xs text-slate-500 px-1">
+                    <span className="font-mono font-bold text-slate-700">
+                      {formatCurrency(Math.round((numAmount / selectedMemberIds.length) * 100) / 100, selectedCurrency)}
+                    </span>{' '}
+                    each, split {selectedMemberIds.length} way{selectedMemberIds.length === 1 ? '' : 's'}
+                  </p>
+                )}
+                <div className="grid grid-cols-2 gap-2">
                 {members.map((m) => {
                   const isSelected = selectedMemberIds.includes(m._id);
                   return (
@@ -1151,6 +1166,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                     </button>
                   );
                 })}
+              </div>
               </div>
             )}
 
@@ -1415,6 +1431,8 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               </div>
             )}
 
+            {/* Stays in view while the form scrolls behind it */}
+            <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 px-6 pt-3 pb-5 bg-white border-t border-slate-100 space-y-3">
             {errorMsg && (
               <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1425,7 +1443,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting || isDeleting || !title.trim() || numAmount <= 0}
-              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
+              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>
@@ -1434,8 +1452,10 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                   : initialExpense
                     ? 'Update Expense'
                     : 'Save Expense'}
+                {!isSubmitting && numAmount > 0 && ` · ${formatCurrency(numAmount, selectedCurrency)}`}
               </span>
             </button>
+            </div>
           </form>
 
           {showDatePopover && (

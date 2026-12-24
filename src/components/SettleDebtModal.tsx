@@ -103,9 +103,13 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
       return;
     }
 
-    if (initialFromMemberId) setFromMemberId(initialFromMemberId);
-    if (initialToMemberId) setToMemberId(initialToMemberId);
+    // The modal stays mounted, so clear whatever the last payment left behind.
+    setFromMemberId(initialFromMemberId ?? members[0]?._id ?? '');
+    setToMemberId(initialToMemberId ?? members[1]?._id ?? members[0]?._id ?? '');
     setSettlementCurrency(groupCurrency);
+    setAmount('');
+    setPaidWith('Cash');
+    // `members` is left out on purpose: a live update must not wipe a half-filled form.
   }, [isOpen, initialSettlement, initialFromMemberId, initialToMemberId, groupCurrency]);
 
   useEffect(() => {
@@ -133,6 +137,11 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
 
     let active = true;
 
+    const owedInGroupCurrency = !initialSettlement && !initialAmountALL && initialAmount ? initialAmount : 0;
+    if (owedInGroupCurrency > 0 && settlementCurrency === groupCurrency) {
+      setAmount(String(owedInGroupCurrency));
+    }
+
     const loadRateAndPrefill = async () => {
       const rate = settlementCurrency === 'ALL'
         ? 1
@@ -148,8 +157,14 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
             ? Math.round(initialAmountALL)
             : Math.round((initialAmountALL / cleanRate) * 100) / 100;
           setAmount(String(prefilled));
-        } else if (initialAmount && initialAmount > 0 && settlementCurrency === groupCurrency) {
-          setAmount(String(initialAmount));
+        } else if (owedInGroupCurrency > 0 && settlementCurrency !== groupCurrency) {
+          // Paying a debt in another currency: carry over its value, not its number.
+          const groupRate = groupCurrency === 'ALL' ? 1 : await fetchExchangeRate(groupCurrency, 'ALL');
+          if (!active || !(cleanRate > 0)) return;
+          const converted = (owedInGroupCurrency * groupRate) / cleanRate;
+          setAmount(
+            String(settlementCurrency === 'ALL' ? Math.round(converted) : Math.round(converted * 100) / 100)
+          );
         }
       }
     };
@@ -243,7 +258,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
               <Scale className="w-5 h-5" />
             </div>
             <h3 className="text-lg font-bold text-slate-900">
-              {isEditing ? 'Edit Settlement' : 'Settle Group Debt'}
+              {isEditing ? 'Edit Settlement' : 'Record a payment'}
             </h3>
           </div>
           <button
@@ -258,7 +273,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
             <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
-              Payer (Who Paid) *
+              Who paid
             </label>
             <button
               type="button"
@@ -290,7 +305,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
 
           <div className="relative">
             <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
-              Recipient (Who Received) *
+              Who received it
             </label>
             <button
               type="button"
@@ -441,7 +456,9 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
                 ? 'Saving...'
                 : isEditing
                   ? 'Save Changes'
-                  : 'Record Payment'}
+                  : numAmount > 0
+                    ? `Record ${formatCurrency(numAmount, settlementCurrency)}`
+                    : 'Record Payment'}
             </span>
           </button>
         </form>

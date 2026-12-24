@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { AddExpenseModal } from './AddExpenseModal';
 import { AddMemberModal } from './AddMemberModal';
+import { ConfirmDialog } from './ConfirmDialog';
 import { SettleDebtModal } from './SettleDebtModal';
 import { GroupSettingsModal } from './GroupSettingsModal';
 import {
@@ -39,6 +40,8 @@ import { fetchExchangeRate, formatCurrency, EXCHANGE_RATES } from '../utils/curr
 interface GroupDetailViewProps {
   groupId: Id<'groups'>;
   onBack: () => void;
+  /** Open straight into the add-expense form. */
+  startWithExpense?: boolean;
 }
 
 type GroupTab = 'transactions' | 'balances';
@@ -59,7 +62,11 @@ function isMemberClaimed(m: any): boolean {
 
 const STORAGE_GROUP_TAB_KEY = 'divvy:groupTab';
 
-export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBack }) => {
+export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
+  groupId,
+  onBack,
+  startWithExpense = false,
+}) => {
   const details = useQuery((api as any).groups?.getGroupDetails, { groupId });
   const deleteSettlementMutation = useMutation((api as any).groups?.deleteSettlement);
   const claimMemberMutation = useMutation(api.groups.claimMember);
@@ -76,7 +83,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
     }
     return 'transactions';
   });
-  const [showAddExpense, setShowAddExpense] = useState(false);
+  const [showAddExpense, setShowAddExpense] = useState(startWithExpense);
   const [showAddMember, setShowAddMember] = useState(false);
   const [showSettle, setShowSettle] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -85,6 +92,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
   const [expandedPairKey, setExpandedPairKey] = useState<string | null>(null);
   const [memberFilter, setMemberFilter] = useState<'all' | 'claimed' | 'unclaimed'>('all');
   const [claimingMemberId, setClaimingMemberId] = useState<string | null>(null);
+  const [settlementToDelete, setSettlementToDelete] = useState<any | null>(null);
   const [copied, setCopied] = useState(false);
 
   const [editingExpense, setEditingExpense] = useState<any | null>(null);
@@ -337,11 +345,46 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
     return true;
   });
 
-  const handleCopyGroupId = () => {
-    navigator.clipboard.writeText(group._id);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleInvite = async () => {
+    const code = (group as any).inviteCode || group._id.slice(-6).toUpperCase();
+    const url = `${window.location.origin}?join=${code}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `Join ${group.name} on Divvy`, url });
+        return;
+      } catch (err) {
+        if ((err as DOMException)?.name === 'AbortError') return; // closed the share sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error('Could not copy the invite link:', err);
+    }
   };
+
+  const selfMember = members.find((m: any) => clerkUserId != null && m.userId === clerkUserId);
+  const myNet = selfMember ? balancesInGroup.get(selfMember._id) ?? 0 : 0;
+  const myPayments = selfMember
+    ? simplifiedDebts.filter(
+        (d) => d.fromMemberId === selfMember._id || d.toMemberId === selfMember._id
+      )
+    : [];
+
+  const transactionDays: { label: string; entries: GroupTransactionItem[] }[] = [];
+  for (const entry of mergedTransactions) {
+    const label = new Date(entry.timestamp).toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+    const lastDay = transactionDays[transactionDays.length - 1];
+    if (lastDay?.label === label) lastDay.entries.push(entry);
+    else transactionDays.push({ label, entries: [entry] });
+  }
 
   const handleQuickSettle = (fromId: string, toId: string, amountGroup: number) => {
     setEditingSettlement(null);
@@ -351,9 +394,29 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
     setShowSettle(true);
   };
 
-  const handleDeleteSettlement = async (e: React.MouseEvent, settlementId: Id<'groupSettlements'>) => {
-    e.stopPropagation();
-    await deleteSettlementMutation({ settlementId });
+  /** Starts from a payment that is actually due: yours if you have one. */
+  const handleOpenSettle = () => {
+    const due = myPayments[0] ?? simplifiedDebts[0];
+    if (due) {
+      handleQuickSettle(due.fromMemberId, due.toMemberId, due.amountALL);
+      return;
+    }
+    setEditingSettlement(null);
+    setSettleFrom(undefined);
+    setSettleTo(undefined);
+    setSettleAmount(undefined);
+    setShowSettle(true);
+  };
+
+  const handleConfirmDeleteSettlement = async () => {
+    if (!settlementToDelete) return;
+    const settlementId = settlementToDelete._id as Id<'groupSettlements'>;
+    setSettlementToDelete(null);
+    try {
+      await deleteSettlementMutation({ settlementId });
+    } catch (err) {
+      console.error('Failed to delete settlement:', err);
+    }
   };
 
   const handleClaimMember = async (memberId: Id<'groupMembers'>) => {
@@ -384,8 +447,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
           <div className="text-center min-w-0 flex-1">
             <h2 className="font-bold text-slate-900 text-base truncate">{group.name}</h2>
             <p className="text-[10px] text-slate-400 font-medium">
-              {members.length} Members ({claimedMembers.length} claimed · {unclaimedMembers.length}{' '}
-              unclaimed) · {group.currency}
+              {members.length} member{members.length === 1 ? '' : 's'} · {group.currency}
               {isArchived && ' · Archived'}
             </p>
           </div>
@@ -400,9 +462,9 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
             </button>
             <button
               type="button"
-              onClick={handleCopyGroupId}
+              onClick={handleInvite}
               className="p-2 -mr-2 rounded-xl text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-              title="Copy Invite ID"
+              title="Share invite link"
             >
               {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4" />}
             </button>
@@ -411,41 +473,51 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
       </header>
 
       <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setEditingExpense(null);
-              setShowAddExpense(true);
-            }}
-            className="py-3 px-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Expense</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingSettlement(null);
-              setSettleFrom(undefined);
-              setSettleTo(undefined);
-              setSettleAmount(undefined);
-              setShowSettle(true);
-            }}
-            className="py-3 px-2 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Scale className="w-4 h-4 text-emerald-600" />
-            <span>Settle</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAddMember(true)}
-            className="py-3 px-2 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4 text-emerald-600" />
-            <span>Person</span>
-          </button>
-        </div>
+        {selfMember && (
+          <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                {myNet > 0 ? 'You get back' : myNet < 0 ? 'You owe' : 'Your balance'}
+              </p>
+              <p
+                className={`text-xl font-black font-mono ${
+                  myNet > 0 ? 'text-emerald-600' : myNet < 0 ? 'text-rose-600' : 'text-slate-500'
+                }`}
+              >
+                {myNet === 0 ? 'Settled up' : fmtGroup(Math.abs(myNet))}
+              </p>
+            </div>
+            {myPayments.length > 0 && (
+              <div className="divide-y divide-slate-100 border-t border-slate-100">
+                {myPayments.map((debt) => {
+                  const iPay = debt.fromMemberId === selfMember._id;
+                  return (
+                    <div
+                      key={`${debt.fromMemberId}-${debt.toMemberId}`}
+                      className="flex items-center justify-between gap-2 pt-2.5 pb-2 last:pb-0"
+                    >
+                      <p className="text-xs text-slate-600 min-w-0 truncate">
+                        {iPay ? 'Pay ' : ''}
+                        <span className="font-bold text-slate-900">{iPay ? debt.toName : debt.fromName}</span>
+                        {iPay ? '' : ' pays you'}
+                      </p>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span className="text-xs font-mono font-bold text-slate-900">{fmtGroup(debt.amountALL)}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickSettle(debt.fromMemberId, debt.toMemberId, debt.amountALL)}
+                          className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold text-[11px] cursor-pointer transition-colors"
+                        >
+                          {iPay ? 'Mark paid' : 'Received'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="p-1 rounded-2xl bg-slate-200/80 grid grid-cols-2 text-xs font-bold">
           <button
@@ -555,18 +627,28 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">
-                Activity ({mergedTransactions.length})
-              </h3>
               {mergedTransactions.length === 0 ? (
                 <div className="p-8 rounded-3xl bg-white border border-slate-200 text-center space-y-2">
                   <Receipt className="w-6 h-6 text-slate-300 mx-auto" />
                   <p className="text-xs text-slate-400">
-                    No expenses or settlements recorded for this group yet.
+                    No expenses yet. Add the first one below, or invite the others.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleInvite()}
+                    className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-100 cursor-pointer transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    {copied ? 'Link copied' : 'Share invite link'}
+                  </button>
                 </div>
               ) : (
-                mergedTransactions.map((entry) => {
+                transactionDays.map((day) => (
+                  <div key={`${day.label}-${day.entries[0].data._id}`} className="space-y-2 pt-1">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">
+                      {day.label}
+                    </h3>
+                    {day.entries.map((entry) => {
                   if (entry.kind === 'settlement') {
                     const set = entry.data;
                     const fromName =
@@ -596,13 +678,9 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
                                 <h4 className="font-bold text-slate-900 text-sm truncate">
                                   {fromName} paid {toName}
                                 </h4>
-                                <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">
-                                  Settle
-                                </span>
                               </div>
                               <p className="text-[10px] text-slate-500 font-medium">
-                                Via {set.paidWith || 'Card'} ·{' '}
-                                {new Date(set.timestamp).toLocaleDateString()}
+                                Via {set.paidWith || 'Card'}
                               </p>
                             </div>
                           </div>
@@ -620,7 +698,10 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
                             </div>
                             <button
                               type="button"
-                              onClick={(e) => handleDeleteSettlement(e, set._id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSettlementToDelete(set);
+                              }}
                               className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                               title="Delete settlement"
                             >
@@ -674,12 +755,11 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
                           )}
                         </div>
                       </div>
-                      <p className="text-[10px] text-slate-400 font-mono">
-                        {new Date(exp.timestamp).toLocaleDateString()}
-                      </p>
                     </div>
                   );
-                })
+                    })}
+                  </div>
+                ))
               )}
             </div>
           </>
@@ -1082,6 +1162,51 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({ groupId, onBac
           </div>
         )}
       </main>
+
+      <div
+        className="fixed inset-x-0 z-20 mx-auto max-w-md px-4 pointer-events-none"
+        style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      >
+        <div className="pointer-events-auto flex gap-1.5 p-1.5 rounded-3xl border border-slate-200 bg-white/90 backdrop-blur-xl shadow-lg shadow-slate-200/50">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingExpense(null);
+              setShowAddExpense(true);
+            }}
+            className="flex-[2] h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Add expense
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenSettle}
+            className="flex-1 h-12 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Scale className="w-4 h-4 text-emerald-600" />
+            Settle
+          </button>
+          <button
+            type="button"
+            aria-label="Add a person"
+            title="Add a person"
+            onClick={() => setShowAddMember(true)}
+            className="w-12 h-12 shrink-0 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors flex items-center justify-center cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4 text-emerald-600" />
+          </button>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        isOpen={settlementToDelete !== null}
+        title="Delete this payment?"
+        message="The debt it settled will be owed again."
+        confirmLabel="Delete"
+        onConfirm={() => void handleConfirmDeleteSettlement()}
+        onCancel={() => setSettlementToDelete(null)}
+      />
 
       <AddExpenseModal
         isOpen={showAddExpense}

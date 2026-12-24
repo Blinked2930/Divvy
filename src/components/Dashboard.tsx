@@ -9,10 +9,7 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   Sparkles,
-  ChevronRight,
   Loader2,
-  Share2,
-  Check,
   Archive,
   RotateCcw,
 } from 'lucide-react';
@@ -52,11 +49,11 @@ export const Dashboard: React.FC = () => {
       return null;
     }
   });
+  const [openWithExpense, setOpenWithExpense] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showJoinGroup, setShowJoinGroup] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [deepLinkCode, setDeepLinkCode] = useState<string | undefined>(undefined);
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [optimisticCurrency, setOptimisticCurrency] = useState<string | null>(null);
 
   const groups = useQuery((api as any).groups?.getMyGroups || (api as any).groups?.listGroups, {
@@ -156,14 +153,6 @@ export const Dashboard: React.FC = () => {
     }
   }, []);
 
-  const handleCopyInviteLink = (e: React.MouseEvent, codeOrId: string) => {
-    e.stopPropagation();
-    const inviteUrl = `${window.location.origin}?join=${codeOrId}`;
-    navigator.clipboard.writeText(inviteUrl);
-    setCopiedCode(codeOrId);
-    setTimeout(() => setCopiedCode(null), 2000);
-  };
-
   const handleUnarchive = async (e: React.MouseEvent, groupId: Id<'groups'>) => {
     e.stopPropagation();
     await unarchiveGroupMutation({ groupId });
@@ -188,13 +177,21 @@ export const Dashboard: React.FC = () => {
     }
   }
 
+  // Groups with something to settle come first; the rest keep their order.
+  const isSettled = (g: any) => (g.myNetBalanceALL ?? g.netBalanceALL ?? g.netBalance ?? 0) === 0;
+  activeGroups.sort((a, b) => Number(isSettled(a)) - Number(isSettled(b)));
+
   const overallNetPosition = totalReceivableALL - totalPayableALL;
 
   if (selectedGroupId) {
     return (
       <GroupDetailView
         groupId={selectedGroupId}
-        onBack={() => setSelectedGroupId(null)}
+        startWithExpense={openWithExpense}
+        onBack={() => {
+          setSelectedGroupId(null);
+          setOpenWithExpense(false);
+        }}
       />
     );
   }
@@ -240,6 +237,8 @@ export const Dashboard: React.FC = () => {
       </header>
 
       <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
+        {activeTab === 'groups' && (
+          <div className="space-y-4 animate-in fade-in">
         <div className="p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -290,8 +289,6 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        {activeTab === 'groups' && (
-          <div className="space-y-4 animate-in fade-in">
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -333,7 +330,6 @@ export const Dashboard: React.FC = () => {
                 </div>
               ) : (
                 activeGroups.map((group: any) => {
-                  const displayCode = group.inviteCode || group._id.slice(-6).toUpperCase();
                   const groupCurrency = group.currency || 'ALL';
                   const netALL = group.myNetBalanceALL ?? group.netBalanceALL ?? group.netBalance ?? 0;
                   const netGroup =
@@ -377,31 +373,19 @@ export const Dashboard: React.FC = () => {
                               {netGroup > 0 ? 'get back' : netGroup < 0 ? 'you owe' : 'settled'}
                             </p>
                           </div>
-                          <ChevronRight className="w-5 h-5 text-slate-300" />
+                          <button
+                            type="button"
+                            aria-label={`Add an expense to ${group.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenWithExpense(true);
+                              setSelectedGroupId(group._id);
+                            }}
+                            className="w-10 h-10 -mr-1 shrink-0 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-600 flex items-center justify-center cursor-pointer transition-colors"
+                          >
+                            <Plus className="w-5 h-5" />
+                          </button>
                         </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                        <span className="text-xs font-mono font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-xl">
-                          Code: {displayCode}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => handleCopyInviteLink(e, displayCode)}
-                          className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-xl cursor-pointer"
-                        >
-                          {copiedCode === displayCode ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              <span>Link Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Share2 className="w-3 h-3" />
-                              <span>Copy Invite Link</span>
-                            </>
-                          )}
-                        </button>
                       </div>
                     </div>
                   );
