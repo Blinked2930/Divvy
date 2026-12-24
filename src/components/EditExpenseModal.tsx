@@ -303,8 +303,8 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
 
           <form onSubmit={handleUpdate} className="space-y-4">
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
-                Description
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+                Description *
               </label>
               <input
                 type="text"
@@ -317,7 +317,7 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
                   Amount ({groupCurrency}) *
                 </label>
                 <input
@@ -331,7 +331,7 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
                   Category
                 </label>
                 <button
@@ -346,8 +346,8 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
-                Paid By
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+                Paid By *
               </label>
               <button
                 type="button"
@@ -360,7 +360,7 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
             </div>
 
             <div className="space-y-2 pt-2 border-t border-slate-100">
-              <label className="block text-[13px] font-semibold text-slate-700">
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
                 Split Breakdown Option
               </label>
               <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-2xl">
@@ -428,7 +428,7 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
                     {exactDifference === 0 ? 'Balanced' : `${exactDifference} ${groupCurrency} remaining`}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 px-1">
+                <p className="text-[10px] text-slate-400 px-1">
                   Enter amounts in {groupCurrency}. They'll be converted to base Lek automatically.
                 </p>
                 <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
@@ -456,7 +456,7 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
 
             {splitMode === 'shares' && (
               <div className="space-y-2">
-                <p className="text-[11px] text-slate-400 font-medium">
+                <p className="text-[10px] text-slate-400 font-medium">
                   Adjust proportions owed per person (e.g., 2 shares = double portion).
                 </p>
                 <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
@@ -467,7 +467,7 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
                       <div key={m._id} className="flex items-center justify-between gap-2 text-xs">
                         <div className="w-1/3 truncate">
                           <span className="font-semibold text-slate-700 block">{m.name}</span>
-                          <span className="text-[11px] text-slate-400 font-mono">
+                          <span className="text-[10px] text-slate-400 font-mono">
                             {calculatedPortion} {groupCurrency}
                           </span>
                         </div>
@@ -524,7 +524,7 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Check className="w-4 h-4" />
                 <span>{isSubmitting ? 'Saving...' : 'Save Changes'}</span>
@@ -541,7 +541,7 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-2xl p-4 space-y-2 font-sans"
               >
-                <h4 className="text-xs font-bold text-slate-400 px-2 mb-2">
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
                   Select Category
                 </h4>
                 <div className="space-y-1 max-h-60 overflow-y-auto">
@@ -577,7 +577,7 @@ export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-2xl p-4 space-y-2 font-sans"
               >
-                <h4 className="text-xs font-bold text-slate-400 px-2 mb-2">
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
                   Select Member
                 </h4>
                 <div className="space-y-1 max-h-60 overflow-y-auto">

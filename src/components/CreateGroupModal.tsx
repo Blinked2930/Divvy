@@ -90,8 +90,8 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ isOpen, onCl
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-[13px] font-semibold text-slate-700 mb-1">
-              Group Name
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+              Group Name *
             </label>
             <input
               type="text"
@@ -101,14 +101,14 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ isOpen, onCl
               onChange={(e) => setGroupName(e.target.value)}
               className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 text-sm font-medium"
             />
-            <p className="text-[11px] text-slate-400 mt-1 px-1">
+            <p className="text-[10px] text-slate-400 mt-1 px-1">
               Must be unique among groups you own.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
                 Currency
               </label>
               <select
@@ -123,8 +123,8 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ isOpen, onCl
             </div>
 
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
-                Your Name
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+                Your Name *
               </label>
               <input
                 type="text"
@@ -138,7 +138,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ isOpen, onCl
           </div>
 
           <div>
-            <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
               Description (Optional)
             </label>
             <input
@@ -151,7 +151,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ isOpen, onCl
           </div>
 
           <div className="space-y-2 pt-2 border-t border-slate-100">
-            <label className="block text-[13px] font-semibold text-slate-700">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
               Add Members
             </label>
             <div className="flex gap-2">
@@ -171,7 +171,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ isOpen, onCl
               <button
                 type="button"
                 onClick={handleAddMember}
-                className="px-3.5 py-2.5 rounded-2xl bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800 transition-colors"
+                className="px-3.5 py-2.5 rounded-2xl bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 transition-colors"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -208,7 +208,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ isOpen, onCl
           <button
             type="submit"
             disabled={isSubmitting || !groupName.trim() || !yourName.trim()}
-            className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
+            className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
           >
             {isSubmitting ? (
               <Loader2 className="w-4 h-4 animate-spin" />

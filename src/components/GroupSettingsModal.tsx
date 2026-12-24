@@ -191,8 +191,8 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-[13px] font-semibold text-slate-700 mb-1">
-              Group Name
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+              Group Name *
             </label>
             <input
               type="text"
@@ -203,14 +203,14 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
               className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium focus:outline-none focus:border-emerald-500 disabled:opacity-60"
             />
             {!owner && (
-              <p className="text-[11px] text-slate-400 mt-1 px-1">
+              <p className="text-[10px] text-slate-400 mt-1 px-1">
                 Only the group owner can rename or change currencies.
               </p>
             )}
           </div>
 
           <div className="space-y-2 pt-2 border-t border-slate-100">
-            <label className="block text-[13px] font-semibold text-slate-700">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
               Project Currencies Selection
             </label>
             <div className="relative">
@@ -226,7 +226,7 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
               Base Settlement Currency (Main Group Currency)
             </label>
             <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-1 bg-slate-50 rounded-2xl border border-slate-200">
@@ -253,17 +253,17 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label className="block text-[13px] font-semibold text-slate-700">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
               Allowed Secondary Currencies
             </label>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[10px] text-slate-400">
               Members can submit expenses in these currencies, which automatically convert into {baseCurrency}.
             </p>
 
             <div className="space-y-3 max-h-48 overflow-y-auto pr-1">
               {popularCurrencies.length > 0 && (
                 <div>
-                  <span className="text-[11px] font-bold text-slate-400 block mb-1">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
                     Popular
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -292,7 +292,7 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
 
               {otherCurrencies.length > 0 && (
                 <div>
-                  <span className="text-[11px] font-bold text-slate-400 block mb-1">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
                     All Currencies
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -332,7 +332,7 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting || !name.trim()}
-              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
+              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
             >
               {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
               <span>{isSubmitting ? 'Saving...' : 'Save Settings'}</span>
@@ -341,7 +341,7 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
         </form>
 
         <div className="pt-4 border-t border-slate-100 space-y-2">
-          <p className="text-[11px] font-bold text-slate-400 px-1">
+          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">
             {owner ? 'Owner actions' : 'Group actions'}
           </p>
 
@@ -359,7 +359,7 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
               )}
               <span>{isArchived ? 'Unarchive group' : 'Archive group'}</span>
             </div>
-            <span className="text-[11px] text-slate-400">Reversible</span>
+            <span className="text-[10px] text-slate-400">Reversible</span>
           </button>
 
           {owner && (
@@ -373,7 +373,7 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
                 <Trash2 className="w-4 h-4 text-rose-600" />
                 <span>Delete group</span>
               </div>
-              <span className="text-[11px] text-rose-500">Permanent</span>
+              <span className="text-[10px] text-rose-500">Permanent</span>
             </button>
           )}
         </div>

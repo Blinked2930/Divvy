@@ -133,8 +133,8 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
         {!validatedQuery ? (
           <form onSubmit={handleValidateGroupId} className="space-y-4">
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
-                Paste Group Invite Code or ID
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
+                Paste Group Invite Code or ID *
               </label>
               <input
                 type="text"
@@ -151,7 +151,7 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
             <button
               type="submit"
               disabled={!groupIdInput.trim()}
-              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
+              className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
               <span>Find Group</span>
               <ArrowRight className="w-4 h-4" />
@@ -187,7 +187,7 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
 
             {unclaimedData.unclaimedMembers.length > 0 && (
               <div className="space-y-2">
-                <p className="text-xs font-bold text-slate-500">
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                   Unclaimed Profiles in Group
                 </p>
                 <div className="space-y-1.5 max-h-36 overflow-y-auto">
@@ -216,7 +216,7 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
             )}
 
             <form onSubmit={handleJoinAsNew} className="pt-2 border-t border-slate-100 space-y-3">
-              <p className="text-xs font-bold text-slate-500">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 Or Join As New Member
               </p>
               <input
@@ -232,12 +232,12 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting || !memberName.trim()}
-                className="w-full py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isSubmitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <PlusCircle className="w-4 h-4 text-emerald-400" />
+                  <PlusCircle className="w-4 h-4" />
                 )}
                 <span>Create & Join Profile</span>
               </button>

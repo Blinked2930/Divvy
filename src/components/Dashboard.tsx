@@ -6,6 +6,9 @@ import { Id } from '../../convex/_generated/dataModel';
 import {
   Plus,
   Users,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Sparkles,
   ChevronRight,
   Loader2,
   Share2,
@@ -13,7 +16,6 @@ import {
   Archive,
   RotateCcw,
 } from 'lucide-react';
-import { BalanceBeam } from './BalanceBeam';
 import { BottomNav, SplitTab } from './BottomNav';
 import { CreateGroupModal } from './CreateGroupModal';
 import { JoinGroupModal } from './JoinGroupModal';
@@ -198,21 +200,23 @@ export const Dashboard: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-ground text-slate-900 pb-28 font-sans">
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-28 font-sans">
       <header
-        className="w-full sticky top-0 z-20 bg-ground"
+        className="w-full sticky top-0 z-20 border-b border-slate-200 bg-white/80 backdrop-blur-md"
         style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
       >
         <div className="max-w-md mx-auto pb-3 px-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img src="/icons/logo.svg" alt="" className="h-8 w-8" />
-            <span className="font-bold text-slate-900 text-xl tracking-tight">Divvy</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center font-black text-sm shadow-sm">
+              D
+            </div>
+            <span className="font-bold text-slate-900 text-lg tracking-tight">Divvy</span>
           </div>
 
           <div
             role="group"
             aria-label="Display currency"
-            className="inline-flex items-center p-1 rounded-full bg-slate-200"
+            className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200/80"
           >
             {BASE_CURRENCY_OPTIONS.map((opt) => {
               const active = baseCurrency === opt.code;
@@ -221,7 +225,7 @@ export const Dashboard: React.FC = () => {
                   key={opt.code}
                   type="button"
                   onClick={() => handleSelectBaseCurrency(opt.code)}
-                  className={`px-3 py-1.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
                     active
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-500 hover:text-slate-700'
@@ -236,40 +240,55 @@ export const Dashboard: React.FC = () => {
       </header>
 
       <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
-        <section
-          className={`rounded-3xl p-5 text-white transition-colors duration-500 ${
-            overallNetPosition < 0 ? 'bg-panel-over' : 'bg-panel'
-          }`}
-        >
-          <h2 className="text-[15px] font-semibold">
-            {overallNetPosition > 0
-              ? "Overall, you're owed"
-              : overallNetPosition < 0
-                ? 'Overall, you owe'
-                : 'Overall balance'}
-          </h2>
-          <p className="figure mt-1 text-6xl font-bold leading-none">
-            {fmtBase(Math.abs(overallNetPosition))}
-          </p>
-          <div className="mt-6">
-            <BalanceBeam
-              tone="panel"
-              owes={totalPayableALL}
-              owed={totalReceivableALL}
-              max={Math.max(totalPayableALL, totalReceivableALL)}
-            />
+        <div className="p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Overall Net Position</p>
+              <h2
+                className={`text-2xl font-black font-mono mt-0.5 ${
+                  overallNetPosition > 0
+                    ? 'text-emerald-600'
+                    : overallNetPosition < 0
+                    ? 'text-rose-600'
+                    : 'text-slate-900'
+                }`}
+              >
+                {overallNetPosition > 0 ? '+' : ''}
+                {fmtBase(overallNetPosition)}
+              </h2>
+              <p className="text-[10px] text-slate-400 mt-1">in {baseCurrency}</p>
+            </div>
+            <div className="p-3 rounded-2xl bg-emerald-50 text-emerald-600">
+              <Sparkles className="w-5 h-5" />
+            </div>
           </div>
-          <div className="mt-2.5 flex justify-between gap-4 text-[13px]">
-            <p>
-              You owe
-              <span className="block text-[17px] font-bold">{fmtBase(totalPayableALL)}</span>
-            </p>
-            <p className="text-right">
-              You get back
-              <span className="block text-[17px] font-bold">{fmtBase(totalReceivableALL)}</span>
-            </p>
+
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center gap-2 p-2.5 rounded-2xl bg-emerald-50/60 border border-emerald-100">
+              <div className="p-1.5 rounded-xl bg-emerald-100 text-emerald-700">
+                <ArrowDownLeft className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-[10px] text-slate-500 font-medium">You get back</p>
+                <p className="text-xs font-bold text-emerald-700 font-mono">
+                  {fmtBase(totalReceivableALL)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 p-2.5 rounded-2xl bg-rose-50/60 border border-rose-100">
+              <div className="p-1.5 rounded-xl bg-rose-100 text-rose-700">
+                <ArrowUpRight className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-[10px] text-slate-500 font-medium">You owe</p>
+                <p className="text-xs font-bold text-rose-700 font-mono">
+                  {fmtBase(totalPayableALL)}
+                </p>
+              </div>
+            </div>
           </div>
-        </section>
+        </div>
 
         {activeTab === 'groups' && (
           <div className="space-y-4 animate-in fade-in">
@@ -277,10 +296,10 @@ export const Dashboard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowCreateGroup(true)}
-                className="flex items-center justify-center gap-2 h-12 px-4 rounded-2xl bg-emerald-600 text-white font-bold text-[15px] hover:bg-emerald-700 transition-colors cursor-pointer"
+                className="flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-emerald-600 text-white font-semibold text-xs shadow-sm hover:bg-emerald-700 transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>New group</span>
+                <span>New Group</span>
               </button>
               <button
                 type="button"
@@ -288,27 +307,27 @@ export const Dashboard: React.FC = () => {
                   setDeepLinkCode(undefined);
                   setShowJoinGroup(true);
                 }}
-                className="flex items-center justify-center gap-2 h-12 px-4 rounded-2xl border border-slate-300 text-slate-800 font-semibold text-[15px] hover:bg-white transition-colors cursor-pointer"
+                className="flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white text-slate-700 font-semibold text-xs border border-slate-200 shadow-sm hover:bg-slate-50 transition-colors cursor-pointer"
               >
-                <Users className="w-4 h-4" />
-                <span>Join group</span>
+                <Users className="w-4 h-4 text-emerald-600" />
+                <span>Join Group</span>
               </button>
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between px-1">
-                <h3 className="text-[17px] font-bold text-slate-900">Your groups</h3>
-                <span className="text-[13px] text-slate-600">
-                  {groups ? `${activeGroups.length} active` : 'Loading…'}
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Your Groups</h3>
+                <span className="text-xs text-slate-500 font-medium">
+                  {groups ? `${activeGroups.length} Active` : 'Loading...'}
                 </span>
               </div>
 
               {groups === undefined ? (
-                <div className="p-8 rounded-3xl bg-white flex justify-center items-center">
+                <div className="p-8 rounded-3xl bg-white border border-slate-200 flex justify-center items-center">
                   <Loader2 className="w-5 h-5 text-emerald-500 animate-spin" />
                 </div>
               ) : activeGroups.length === 0 ? (
-                <div className="p-8 rounded-3xl bg-white text-center space-y-2">
+                <div className="p-8 rounded-3xl bg-white border border-slate-200 text-center space-y-2">
                   <p className="text-sm font-bold text-slate-700">No active groups</p>
                   <p className="text-xs text-slate-400">Create or join a group to start splitting expenses.</p>
                 </div>
@@ -328,22 +347,22 @@ export const Dashboard: React.FC = () => {
                     <div
                       key={group._id}
                       onClick={() => setSelectedGroupId(group._id)}
-                      className="p-4 rounded-3xl bg-white hover:border-slate-300 transition-all cursor-pointer space-y-3"
+                      className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm hover:border-slate-300 transition-all cursor-pointer space-y-3"
                     >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className="w-11 h-11 shrink-0 rounded-full bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-[17px]">
-                            {group.name.trim().charAt(0).toUpperCase()}
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center text-sm">
+                            👥
                           </div>
-                          <div className="min-w-0">
-                            <h4 className="truncate font-bold text-slate-900 text-[17px]">{group.name}</h4>
-                            <p className="text-[13px] text-slate-500">{groupCurrency}</p>
+                          <div>
+                            <h4 className="font-bold text-slate-900 text-sm">{group.name}</h4>
+                            <p className="text-xs text-slate-400 font-medium">{groupCurrency}</p>
                           </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <div className="text-right">
+                        <div className="flex items-center gap-2">
+                          <div className="text-right whitespace-nowrap">
                             <p
-                              className={`text-[17px] font-mono font-bold ${
+                              className={`text-xs font-mono font-bold ${
                                 netGroup > 0
                                   ? 'text-emerald-600'
                                   : netGroup < 0
@@ -351,10 +370,11 @@ export const Dashboard: React.FC = () => {
                                   : 'text-slate-400'
                               }`}
                             >
-                              {formatCurrency(Math.abs(netGroup), groupCurrency)}
+                              {netGroup > 0 ? '+' : ''}
+                              {formatCurrency(netGroup, groupCurrency)}
                             </p>
-                            <p className="text-[11px] text-slate-400 font-medium">
-                              {netGroup > 0 ? 'you get back' : netGroup < 0 ? 'you owe' : 'settled'}
+                            <p className="text-[10px] text-slate-400 font-medium">
+                              {netGroup > 0 ? 'get back' : netGroup < 0 ? 'you owe' : 'settled'}
                             </p>
                           </div>
                           <ChevronRight className="w-5 h-5 text-slate-300" />
@@ -362,23 +382,23 @@ export const Dashboard: React.FC = () => {
                       </div>
 
                       <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                        <span className="text-[13px] text-slate-600">
-                          Code <span className="font-bold text-slate-900 select-all">{displayCode}</span>
+                        <span className="text-xs font-mono font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-xl">
+                          Code: {displayCode}
                         </span>
                         <button
                           type="button"
                           onClick={(e) => handleCopyInviteLink(e, displayCode)}
-                          className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-700 hover:text-emerald-800 py-1 cursor-pointer"
+                          className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-xl cursor-pointer"
                         >
                           {copiedCode === displayCode ? (
                             <>
-                              <Check className="w-3.5 h-3.5" />
-                              <span>Link copied</span>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span>Link Copied</span>
                             </>
                           ) : (
                             <>
-                              <Share2 className="w-3.5 h-3.5" />
-                              <span>Copy invite link</span>
+                              <Share2 className="w-3 h-3" />
+                              <span>Copy Invite Link</span>
                             </>
                           )}
                         </button>
@@ -393,11 +413,11 @@ export const Dashboard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowArchived(!showArchived)}
-                    className="flex items-center justify-between w-full text-[14px] font-semibold text-slate-600 px-1 cursor-pointer hover:text-slate-600"
+                    className="flex items-center justify-between w-full text-xs font-bold text-slate-400 uppercase tracking-wider px-1 cursor-pointer hover:text-slate-600"
                   >
                     <span className="flex items-center gap-1.5">
                       <Archive className="w-3.5 h-3.5" />
-                      Archived groups ({archivedGroups.length})
+                      Archived Groups ({archivedGroups.length})
                     </span>
                     <span>{showArchived ? 'Hide' : 'Show'}</span>
                   </button>
@@ -407,7 +427,7 @@ export const Dashboard: React.FC = () => {
                       <div
                         key={group._id}
                         onClick={() => setSelectedGroupId(group._id)}
-                        className="p-3.5 rounded-2xl border border-slate-300 text-slate-500 flex items-center justify-between cursor-pointer hover:bg-slate-100"
+                        className="p-3.5 rounded-2xl bg-slate-100/80 border border-slate-200 text-slate-500 flex items-center justify-between cursor-pointer hover:bg-slate-100"
                       >
                         <div className="flex items-center gap-2.5">
                           <Archive className="w-4 h-4 text-slate-400" />
@@ -416,7 +436,7 @@ export const Dashboard: React.FC = () => {
                         <button
                           type="button"
                           onClick={(e) => handleUnarchive(e, group._id)}
-                          className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 hover:bg-emerald-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                          className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 hover:bg-emerald-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           Restore
