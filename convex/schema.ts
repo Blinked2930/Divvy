@@ -131,6 +131,17 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"]),
 
+  // ---------- Devices that get Divvy push notifications ----------
+  pushSubscriptions: defineTable({
+    userId: v.string(),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_endpoint", ["endpoint"]),
+
   // ---------- Divvy Shared Group Tables ----------
   groups: defineTable({
     name: v.string(),

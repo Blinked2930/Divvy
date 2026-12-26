@@ -43,6 +43,9 @@ export default defineConfig({
         ]
       },
       workbox: {
+        // Shows push notifications and opens the right group when one is tapped
+        importScripts: ['/push-sw.js'],
+        globIgnores: ['push-sw.js'],
         // Let a new version take over open pages instead of waiting for them to close
         skipWaiting: true,
         clientsClaim: true,

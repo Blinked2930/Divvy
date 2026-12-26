@@ -1,6 +1,7 @@
 // convex/groups.ts
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { internal } from "./_generated/api";
 
 const fundingBucketValidator = v.optional(
   v.union(
@@ -1385,6 +1386,13 @@ export const addExpense = mutation({
       pulseSourceExpenseId: args.pulseSourceExpenseId,
       timestamp: args.timestamp ?? now,
       createdAt: now,
+    });
+
+    // Sent separately, so a notification problem can never block the expense.
+    const identity = await ctx.auth.getUserIdentity();
+    await ctx.scheduler.runAfter(0, internal.push.sendExpenseNotifications, {
+      expenseId,
+      actorUserId: identity?.subject,
     });
     return expenseId;
   },

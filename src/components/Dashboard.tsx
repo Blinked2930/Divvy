@@ -18,6 +18,7 @@ import { CreateGroupModal } from './CreateGroupModal';
 import { JoinGroupModal } from './JoinGroupModal';
 import { GroupDetailView } from './GroupDetailView';
 import { ActivityFeedView } from './ActivityFeedView';
+import { NotificationsCard } from './NotificationsCard';
 import { formatCurrency, convertFromALL, fetchExchangeRate } from '../utils/currencies';
 
 const BASE_CURRENCY_OPTIONS = [
@@ -43,6 +44,8 @@ export const Dashboard: React.FC = () => {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('join')) return null;
+      const fromNotification = params.get('group');
+      if (fromNotification) return fromNotification as Id<'groups'>;
       const saved = localStorage.getItem(STORAGE_SELECTED_GROUP_KEY);
       return saved ? (saved as Id<'groups'>) : null;
     } catch {
@@ -153,6 +156,24 @@ export const Dashboard: React.FC = () => {
     }
   }, []);
 
+  // A tapped notification opens its group: by URL on launch, by message if already open.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('group')) {
+      url.searchParams.delete('group');
+      window.history.replaceState(window.history.state, '', url);
+    }
+    if (!('serviceWorker' in navigator)) return;
+    const { serviceWorker } = navigator;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'open-group') return;
+      setOpenWithExpense(false);
+      setSelectedGroupId(event.data.groupId);
+    };
+    serviceWorker.addEventListener('message', handleMessage);
+    return () => serviceWorker.removeEventListener('message', handleMessage);
+  }, []);
+
   const handleUnarchive = async (e: React.MouseEvent, groupId: Id<'groups'>) => {
     e.stopPropagation();
     await unarchiveGroupMutation({ groupId });
@@ -186,6 +207,7 @@ export const Dashboard: React.FC = () => {
   if (selectedGroupId) {
     return (
       <GroupDetailView
+        key={selectedGroupId}
         groupId={selectedGroupId}
         startWithExpense={openWithExpense}
         onBack={() => {
@@ -430,6 +452,8 @@ export const Dashboard: React.FC = () => {
                 </div>
               )}
             </div>
+
+            <NotificationsCard />
           </div>
         )}
 
