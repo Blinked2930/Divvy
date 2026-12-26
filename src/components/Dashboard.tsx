@@ -18,7 +18,7 @@ import { CreateGroupModal } from './CreateGroupModal';
 import { JoinGroupModal } from './JoinGroupModal';
 import { GroupDetailView } from './GroupDetailView';
 import { ActivityFeedView } from './ActivityFeedView';
-import { NotificationsCard } from './NotificationsCard';
+import { NotificationsButton } from './Notifications';
 import { formatCurrency, convertFromALL, fetchExchangeRate } from '../utils/currencies';
 
 const BASE_CURRENCY_OPTIONS = [
@@ -232,28 +232,31 @@ export const Dashboard: React.FC = () => {
             <span className="font-bold text-slate-900 text-lg tracking-tight">Divvy</span>
           </div>
 
-          <div
-            role="group"
-            aria-label="Display currency"
-            className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200/80"
-          >
-            {BASE_CURRENCY_OPTIONS.map((opt) => {
-              const active = baseCurrency === opt.code;
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => handleSelectBaseCurrency(opt.code)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
-                    active
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-1">
+            <NotificationsButton />
+            <div
+              role="group"
+              aria-label="Display currency"
+              className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200/80"
+            >
+              {BASE_CURRENCY_OPTIONS.map((opt) => {
+                const active = baseCurrency === opt.code;
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => handleSelectBaseCurrency(opt.code)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </header>
@@ -452,8 +455,6 @@ export const Dashboard: React.FC = () => {
                 </div>
               )}
             </div>
-
-            <NotificationsCard />
           </div>
         )}
 
