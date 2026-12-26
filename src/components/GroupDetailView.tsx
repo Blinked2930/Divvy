@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery, useMutation } from 'convex/react';
 import { useUser } from '@clerk/clerk-react';
+import { NotificationsButton } from './Notifications';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import {
@@ -450,6 +451,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-1 shrink-0">
+            <NotificationsButton />
             <button
               type="button"
               onClick={() => setShowSettings(true)}
