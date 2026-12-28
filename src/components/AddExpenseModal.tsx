@@ -25,6 +25,7 @@ import {
 import { fetchExchangeRate, formatCurrency } from '../utils/currencies';
 import { allocateByShares, reconstructSharesFromAmounts } from '../utils/splitMath';
 import { ConfirmDialog } from './ConfirmDialog';
+import { AmountInput } from './AmountInput';
 
 interface Member {
   _id: Id<'groupMembers'>;
@@ -849,14 +850,12 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
                   Amount *
                 </label>
-                <input
-                  type="number"
-                  step="any"
-                  inputMode="decimal"
+                <AmountInput
+                  ariaLabel="Amount"
                   required
                   placeholder="0.00"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={setAmount}
                   className="w-full min-w-0 px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 font-mono text-sm font-bold focus:outline-none focus:border-emerald-500"
                 />
               </div>
@@ -1011,15 +1010,14 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                   {members.map((m) => (
                     <div key={m._id} className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-slate-700 w-1/3 truncate">{m.name}</span>
-                      <input
-                        type="number"
-                        step="any"
+                      <AmountInput
+                        ariaLabel={`Amount for ${m.name}`}
                         placeholder="0"
                         value={payerAmounts[m._id] || ''}
-                        onChange={(e) =>
+                        onChange={(next) =>
                           setPayerAmounts({
                             ...payerAmounts,
-                            [m._id]: e.target.value,
+                            [m._id]: next,
                           })
                         }
                         className="w-2/3 px-3 py-1.5 rounded-xl bg-white border border-emerald-200 font-mono text-xs focus:outline-none focus:border-emerald-500"
@@ -1230,15 +1228,14 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                   {members.map((m) => (
                     <div key={m._id} className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-slate-700 w-1/3 truncate">{m.name}</span>
-                      <input
-                        type="number"
-                        step="any"
+                      <AmountInput
+                        ariaLabel={`Amount for ${m.name}`}
                         placeholder="0"
                         value={exactAmounts[m._id] || ''}
-                        onChange={(e) =>
+                        onChange={(next) =>
                           setExactAmounts({
                             ...exactAmounts,
-                            [m._id]: e.target.value,
+                            [m._id]: next,
                           })
                         }
                         className="w-2/3 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono text-xs focus:outline-none focus:border-emerald-500"
