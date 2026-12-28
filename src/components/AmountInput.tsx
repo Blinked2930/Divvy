@@ -2,6 +2,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { resolveAmount } from '../utils/mathExpression';
+import { AmountPad } from './AmountPad';
 
 const OPERATORS = [
   { symbol: '+', label: 'Plus' },
@@ -11,6 +12,9 @@ const OPERATORS = [
 ];
 
 const BAR_WIDTH = 176;
+
+/** Phones and tablets get our own number pad, because theirs has no math keys. */
+const usesPad = () => window.matchMedia('(pointer: coarse)').matches;
 
 interface AmountInputProps {
   value: string;
@@ -37,6 +41,9 @@ export const AmountInput: React.FC<AmountInputProps> = ({
   const [draft, setDraft] = useState<{ text: string; result: string } | null>(null);
   const [barPosition, setBarPosition] = useState<{ left: number; top: number } | null>(null);
   const [focused, setFocused] = useState(false);
+  const [hasPad] = useState(usesPad);
+  const [padOpen, setPadOpen] = useState(false);
+  const padRef = useRef<HTMLDivElement>(null);
 
   const activeDraft = draft && draft.result === value ? draft : null;
   const text = activeDraft ? activeDraft.text : value;
@@ -61,20 +68,54 @@ export const AmountInput: React.FC<AmountInputProps> = ({
     update(text.slice(0, start) + symbol + text.slice(end));
   };
 
+  const deleteBack = () => {
+    const end = inputRef.current?.selectionEnd ?? text.length;
+    let start = inputRef.current?.selectionStart ?? end;
+    if (start === end) start = Math.max(0, start - 1);
+    if (start === end) return;
+    caretRef.current = start;
+    update(text.slice(0, start) + text.slice(end));
+  };
+
   useLayoutEffect(() => {
-    if (caretRef.current === null) return;
-    inputRef.current?.setSelectionRange(caretRef.current, caretRef.current);
+    const input = inputRef.current;
+    if (caretRef.current === null || !input) return;
+    input.setSelectionRange(caretRef.current, caretRef.current);
+    // Browsers only follow the cursor for real typing, so keep long math in view.
+    if (caretRef.current === input.value.length) input.scrollLeft = input.scrollWidth;
     caretRef.current = null;
-  }, [text]);
+  });
+
+  // Closing the pad moves the form, so let the tap that caused it land first.
+  useEffect(() => {
+    if (!hasPad || focused) {
+      setPadOpen(hasPad && focused);
+      return;
+    }
+    const timer = window.setTimeout(() => setPadOpen(false), 150);
+    return () => window.clearTimeout(timer);
+  }, [hasPad, focused]);
+
+  // iPhones leave the field focused when a button is tapped, so close the pad here.
+  useEffect(() => {
+    if (!hasPad || !focused) return;
+    const closeOnOutsideTap = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (padRef.current?.contains(target) || inputRef.current?.contains(target)) return;
+      inputRef.current?.blur();
+    };
+    document.addEventListener('click', closeOnOutsideTap, true);
+    return () => document.removeEventListener('click', closeOnOutsideTap, true);
+  }, [hasPad, focused]);
 
   useEffect(() => {
     inputRef.current?.setCustomValidity(isInvalid ? "This math doesn't work out. Please check it." : '');
   }, [isInvalid]);
 
-  // The bar floats over the page, so showing or hiding it never moves the form
-  // (or the Save button out from under a tap).
+  // On computers a small bar floats over the page, so showing or hiding it never
+  // moves the form (or the Save button out from under a click).
   useLayoutEffect(() => {
-    if (!focused) return;
+    if (!focused || hasPad) return;
     const place = () => {
       const rect = inputRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -90,14 +131,14 @@ export const AmountInput: React.FC<AmountInputProps> = ({
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
     };
-  }, [focused]);
+  }, [focused, hasPad]);
 
   return (
     <>
       <input
         ref={inputRef}
         type="text"
-        inputMode="decimal"
+        inputMode={hasPad ? 'none' : 'decimal'}
         autoComplete="off"
         required={required}
         placeholder={placeholder}
@@ -119,11 +160,23 @@ export const AmountInput: React.FC<AmountInputProps> = ({
         }}
         className={className}
       />
+      {padOpen && (
+        <AmountPad
+          padRef={padRef}
+          result={isMath ? value : null}
+          isInvalid={isInvalid}
+          onKey={insert}
+          onDelete={deleteBack}
+          onDone={() => inputRef.current?.blur()}
+          onOpen={() => inputRef.current?.scrollIntoView({ block: 'center' })}
+        />
+      )}
       {focused &&
+        !hasPad &&
         barPosition &&
         createPortal(
           <div
-            // Keep focus (and the phone keyboard) on the field.
+            // Keep focus on the field.
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => e.stopPropagation()}
             style={{ left: barPosition.left, top: barPosition.top, width: BAR_WIDTH }}
