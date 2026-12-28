@@ -81,17 +81,18 @@ export const AmountPad: React.FC<AmountPadProps> = ({
       ref={padRef}
       role="group"
       aria-label="Number pad"
-      // Keep the cursor in the amount field.
+      // Keep the cursor in the amount field. This covers the gap around the card too,
+      // where a stray tap would otherwise close the form behind it.
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
-      className="fixed inset-x-0 bottom-0 z-[105] select-none touch-manipulation bg-slate-200 border-t border-slate-300 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] font-sans"
+      className="fixed inset-x-0 bottom-0 z-[105] select-none touch-manipulation px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] font-sans"
     >
-      <div className="mx-auto max-w-md space-y-2">
-        <div className="flex items-center justify-between gap-3 pl-2">
+      <div className="mx-auto max-w-md p-2.5 space-y-2 rounded-3xl border border-white/50 bg-white/60 backdrop-blur-xl backdrop-brightness-175 shadow-2xl">
+        <div className="flex items-center justify-between gap-3 pl-3">
           <span
             aria-live="polite"
-            className={`min-w-0 truncate font-mono text-base font-bold ${
-              isInvalid ? 'text-rose-600' : 'text-emerald-700'
+            className={`min-w-0 truncate font-mono text-lg font-bold ${
+              isInvalid ? 'text-rose-700' : 'text-emerald-800'
             }`}
           >
             {isInvalid ? 'Check the math' : result !== null ? `= ${result}` : ''}
@@ -100,7 +101,7 @@ export const AmountPad: React.FC<AmountPadProps> = ({
             type="button"
             tabIndex={-1}
             onClick={onDone}
-            className="shrink-0 h-10 px-5 rounded-xl text-sm font-bold text-emerald-700 active:bg-slate-300 cursor-pointer"
+            className="shrink-0 h-9 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-xs active:bg-emerald-700 transition-colors cursor-pointer"
           >
             Done
           </button>
@@ -128,15 +129,15 @@ export const AmountPad: React.FC<AmountPadProps> = ({
                   if (key === 'delete') onDelete();
                   else onKey(key);
                 }}
-                className={`h-12 rounded-xl text-xl font-semibold flex items-center justify-center shadow-xs cursor-pointer ${
+                className={`h-12 rounded-2xl border text-xl font-semibold flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
                   isOperator
-                    ? 'bg-emerald-600 text-white active:bg-emerald-800'
+                    ? 'bg-emerald-100/80 border-emerald-200/60 text-emerald-700 active:bg-emerald-200'
                     : key === 'delete'
-                      ? 'bg-slate-300 text-slate-700 active:bg-slate-400'
-                      : 'bg-white text-slate-900 active:bg-slate-300'
+                      ? 'bg-white/30 border-white/40 text-slate-700 active:bg-white/80'
+                      : 'bg-white/80 border-white text-slate-900 active:bg-white'
                 }`}
               >
-                {key === 'delete' ? <Delete className="w-6 h-6" /> : key}
+                {key === 'delete' ? <Delete className="w-5 h-5" /> : key}
               </button>
             );
           })}
