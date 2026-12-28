@@ -180,13 +180,13 @@ export const AmountInput: React.FC<AmountInputProps> = ({
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => e.stopPropagation()}
             style={{ left: barPosition.left, top: barPosition.top, width: BAR_WIDTH }}
-            className="fixed z-[105] -translate-y-full p-1 rounded-2xl bg-slate-900 text-white shadow-xl font-sans"
+            className="fixed z-[105] -translate-y-full p-1 rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-xl font-sans"
           >
             {isMath && (
               <div
                 aria-live="polite"
                 className={`px-2 py-1 font-mono text-xs font-bold truncate ${
-                  isInvalid ? 'text-rose-300' : 'text-emerald-300'
+                  isInvalid ? 'text-rose-600' : 'text-emerald-700'
                 }`}
               >
                 {isInvalid ? 'Check the math' : `= ${value}`}
@@ -200,7 +200,7 @@ export const AmountInput: React.FC<AmountInputProps> = ({
                   tabIndex={-1}
                   aria-label={label}
                   onClick={() => insert(symbol)}
-                  className="h-9 rounded-xl bg-slate-700 hover:bg-slate-600 active:bg-slate-500 text-base font-bold cursor-pointer"
+                  className="h-9 rounded-xl bg-emerald-100/80 hover:bg-emerald-200 text-emerald-700 transition-colors text-base font-bold cursor-pointer"
                 >
                   {symbol}
                 </button>
