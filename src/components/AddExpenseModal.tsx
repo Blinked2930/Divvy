@@ -792,11 +792,11 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     <>
       <div
         onClick={onClose}
-        className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in"
+        className="fixed inset-0 z-[100] flex items-center justify-center p-4 pb-[calc(1rem+var(--amount-pad,0px))] bg-slate-900/60 backdrop-blur-sm animate-in fade-in"
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 space-y-4 font-sans max-h-[85vh] overflow-y-auto overflow-x-hidden"
+          className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 space-y-4 font-sans max-h-[min(85vh,100%)] overflow-y-auto overflow-x-hidden"
         >
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
