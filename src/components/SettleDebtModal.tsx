@@ -5,6 +5,7 @@ import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { X, Scale, Check, ChevronDown, Loader2, Banknote, Wallet, RefreshCw } from 'lucide-react';
 import { fetchExchangeRate, formatCurrency } from '../utils/currencies';
+import { AmountInput } from './AmountInput';
 
 interface Member {
   _id: Id<'groupMembers'>;
@@ -347,13 +348,12 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
                 Amount *
               </label>
-              <input
-                type="number"
-                step="any"
+              <AmountInput
+                ariaLabel="Amount"
                 required
                 placeholder="0.00"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={setAmount}
                 className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 font-mono text-sm font-bold focus:outline-none focus:border-emerald-500"
               />
             </div>
