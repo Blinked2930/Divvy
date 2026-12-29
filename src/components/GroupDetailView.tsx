@@ -356,21 +356,15 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
 
   const selfMember = members.find((m: any) => clerkUserId != null && m.userId === clerkUserId);
   const myNet = selfMember ? balancesInGroup.get(selfMember._id) ?? 0 : 0;
-  // You first, then whoever owes the most, then who is owed, then the settled.
-  const rankOf = (m: any) => {
-    const net = balancesInGroup.get(m._id) ?? 0;
-    return m._id === selfMember?._id ? 0 : net < 0 ? 1 : net > 0 ? 2 : 3;
-  };
-  const membersByBalance = [...members].sort(
-    (a: any, b: any) =>
-      rankOf(a) - rankOf(b) ||
-      Math.abs(balancesInGroup.get(b._id) ?? 0) - Math.abs(balancesInGroup.get(a._id) ?? 0)
-  );
   const myPayments = selfMember
     ? simplifiedDebts.filter(
         (d) => d.fromMemberId === selfMember._id || d.toMemberId === selfMember._id
       )
     : [];
+  const otherPayments = simplifiedDebts.filter((d) => !myPayments.includes(d));
+  const membersYouFirst = [...members].sort(
+    (a: any, b: any) => Number(b._id === selfMember?._id) - Number(a._id === selfMember?._id)
+  );
 
   const transactionDays: { label: string; entries: GroupTransactionItem[] }[] = [];
   for (const entry of mergedTransactions) {
@@ -391,6 +385,40 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     setSettleTo(toId);
     setSettleAmount(amountGroup);
     setShowSettle(true);
+  };
+
+  /** One debt, said once: who owes whom, how much, and the way to clear it. */
+  const renderPayment = (debt: (typeof simplifiedDebts)[number]) => {
+    const youOwe = debt.fromMemberId === selfMember?._id;
+    const owedToYou = debt.toMemberId === selfMember?._id;
+    return (
+      <div
+        key={`${debt.fromMemberId}-${debt.toMemberId}`}
+        className="py-3 last:pb-0 flex items-center justify-between gap-3"
+      >
+        <div className="min-w-0">
+          <p className="text-sm text-slate-500 break-words">
+            <span className="font-bold text-slate-900">{youOwe ? 'You' : debt.fromName}</span>{' '}
+            {youOwe ? 'owe' : 'owes'}{' '}
+            <span className="font-bold text-slate-900">{owedToYou ? 'you' : debt.toName}</span>
+          </p>
+          <p
+            className={`font-mono font-bold text-lg ${
+              owedToYou ? 'text-emerald-600' : youOwe ? 'text-rose-600' : 'text-slate-700'
+            }`}
+          >
+            {fmtGroup(debt.amountALL)}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => handleQuickSettle(debt.fromMemberId, debt.toMemberId, debt.amountALL)}
+          className="px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold text-xs cursor-pointer transition-colors shrink-0"
+        >
+          {owedToYou ? 'Mark received' : 'Mark paid'}
+        </button>
+      </div>
+    );
   };
 
   /** Starts from a payment that is actually due: yours if you have one. */
@@ -743,87 +771,68 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
 
         {activeTab === 'balances' && (
           <div className="space-y-3">
+            {simplifiedDebts.length === 0 ? (
+              <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col items-center gap-2 text-center">
+                <span className="p-2.5 rounded-2xl bg-emerald-50 text-emerald-600">
+                  <Check className="w-5 h-5" />
+                </span>
+                <p className="text-sm font-bold text-slate-900">Everyone is settled up</p>
+              </div>
+            ) : (
+              <>
+                {selfMember && (
+                  <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">You</h3>
+                    {myPayments.length === 0 ? (
+                      <p className="pt-3 text-sm font-semibold text-slate-700">You&apos;re all settled up</p>
+                    ) : (
+                      <div className="divide-y divide-slate-100">{myPayments.map(renderPayment)}</div>
+                    )}
+                  </div>
+                )}
+                {otherPayments.length > 0 && (
+                  <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      {selfMember ? 'Between others' : 'Who owes what'}
+                    </h3>
+                    <div className="divide-y divide-slate-100">{otherPayments.map(renderPayment)}</div>
+                  </div>
+                )}
+              </>
+            )}
+
             <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm">
-              <h3 className="pb-1 text-xs font-bold uppercase tracking-wider text-slate-500">
-                {simplifiedDebts.length > 0 ? 'Who owes what' : 'Everyone is settled up'}
-              </h3>
-
-              <div className="divide-y divide-slate-100">
-                {membersByBalance.map((m: any) => {
-                  const net = balancesInGroup.get(m._id) ?? 0;
+              <h3 className="pb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Members</h3>
+              <div className="flex flex-wrap gap-2">
+                {membersYouFirst.map((m: any) => {
                   const claimed = isMemberClaimed(m);
-                  const payments = simplifiedDebts.filter((d) => d.fromMemberId === m._id);
-                  const nameOf = (id: string, name: string) => (id === selfMember?._id ? 'you' : name);
-
                   return (
-                    <div key={m._id} className="py-3 last:pb-0">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className={`w-9 h-9 rounded-xl font-bold flex items-center justify-center text-xs shrink-0 ${
-                            claimed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100/80 text-amber-800'
-                          }`}
+                    <div
+                      key={m._id}
+                      className={`max-w-full flex items-center gap-1.5 px-3 py-2 rounded-2xl border text-xs ${
+                        claimed ? 'bg-slate-50 border-slate-200' : 'bg-amber-50 border-amber-200'
+                      }`}
+                    >
+                      <span className="font-bold text-slate-900 truncate">{m.name}</span>
+                      {m._id === selfMember?._id && <span className="text-slate-500 shrink-0">(you)</span>}
+                      {claimed && m.userId != null && m.userId === (group as any).createdBy && (
+                        <Crown className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-label="Group owner" />
+                      )}
+                      {!claimed && (
+                        <span className="text-[10px] font-semibold text-amber-700 shrink-0">
+                          Hasn&apos;t joined yet
+                        </span>
+                      )}
+                      {!claimed && clerkUserId && !currentUserAlreadyClaimedInGroup && (
+                        <button
+                          type="button"
+                          disabled={claimingMemberId === m._id}
+                          onClick={() => handleClaimMember(m._id)}
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-50 shrink-0"
                         >
-                          {m.name.charAt(0).toUpperCase()}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-slate-900 text-sm truncate">{m.name}</span>
-                            {m._id === selfMember?._id && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-slate-900 text-white text-[9px] font-bold uppercase shrink-0">
-                                You
-                              </span>
-                            )}
-                            {claimed && m.userId != null && m.userId === (group as any).createdBy && (
-                              <Crown className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-label="Group owner" />
-                            )}
-                          </div>
-                          {!claimed && (
-                            <p className="text-[10px] font-semibold text-amber-700">Hasn&apos;t joined yet</p>
-                          )}
-                        </div>
-                        {!claimed && clerkUserId && !currentUserAlreadyClaimedInGroup && (
-                          <button
-                            type="button"
-                            disabled={claimingMemberId === m._id}
-                            onClick={() => handleClaimMember(m._id)}
-                            className="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-50 shrink-0"
-                          >
-                            {claimingMemberId === m._id ? 'Claiming…' : "That's me"}
-                          </button>
-                        )}
-                        {/* People who owe show their amount on the payment line below. */}
-                        {payments.length === 0 && (
-                          <p className="text-right shrink-0">
-                            {net > 0 && <span className="block text-[10px] text-slate-500">gets back</span>}
-                            <span
-                              className={`font-mono font-bold text-sm ${net > 0 ? 'text-emerald-600' : 'text-slate-400'}`}
-                            >
-                              {net === 0 ? 'Settled' : fmtGroup(Math.abs(net))}
-                            </span>
-                          </p>
-                        )}
-                      </div>
-
-                      {payments.map((debt) => (
-                        <div
-                          key={debt.toMemberId}
-                          className="mt-1.5 pl-[46px] flex items-center justify-between gap-2"
-                        >
-                          <p className="min-w-0 truncate text-xs text-slate-500">
-                            owes {nameOf(debt.toMemberId, debt.toName)}{' '}
-                            <span className="font-mono font-bold text-sm text-rose-600">
-                              {fmtGroup(debt.amountALL)}
-                            </span>
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => handleQuickSettle(debt.fromMemberId, debt.toMemberId, debt.amountALL)}
-                            className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold text-[11px] cursor-pointer transition-colors shrink-0"
-                          >
-                            {debt.toMemberId === selfMember?._id ? 'Received' : 'Mark paid'}
-                          </button>
-                        </div>
-                      ))}
+                          {claimingMemberId === m._id ? 'Claiming…' : "That's me"}
+                        </button>
+                      )}
                     </div>
                   );
                 })}

@@ -165,6 +165,9 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     return latest?.bucketRules ?? [];
   }, [pulseCycles]);
 
+  // Buckets, payment method and budget sync only mean something to Pulse users.
+  const usesPulse = (pulseCycles ?? []).some((c) => !c.deleted);
+
   const memberIdsKey = members.map((m) => m._id).join('|');
 
   const [title, setTitle] = useState(initialExpense?.title || initialExpense?.description || '');
@@ -1297,7 +1300,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               </div>
             )}
 
-            {isPaidBySelf && (
+            {usesPulse && isPaidBySelf && (
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                   Take it from
@@ -1334,7 +1337,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             )}
 
             {/* Payment method and whether Pulse counts it */}
-            {isPaidBySelf && (
+            {usesPulse && isPaidBySelf && (
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">
