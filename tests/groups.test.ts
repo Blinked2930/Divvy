@@ -27,6 +27,13 @@ async function setup(currency = 'ALL') {
   return { t, ana, ben, groupId, inviteCode, anaId, benId, details };
 }
 
+/** The same, once Ben has claimed a name and can use the group. */
+async function setupWithBen() {
+  const s = await setup();
+  await s.ben.mutation(api.groups.claimMember, { memberId: s.benId });
+  return s;
+}
+
 type Setup = Awaited<ReturnType<typeof setup>>;
 const dinner = ({ groupId, anaId, benId }: Setup, over: object = {}) => ({
   groupId,
@@ -97,7 +104,7 @@ describe('expenses', () => {
 
 describe('settling up', () => {
   it('saves, corrects and removes a payment', async () => {
-    const s = await setup();
+    const s = await setupWithBen();
     const pay = { fromMemberId: s.benId, toMemberId: s.anaId, currency: 'ALL' };
     const settlementId = await s.ben.mutation(api.groups.settleGroupDebt, {
       groupId: s.groupId,
@@ -113,7 +120,7 @@ describe('settling up', () => {
   });
 
   it('refuses a payment of zero', async () => {
-    const s = await setup();
+    const s = await setupWithBen();
     await expect(
       s.ben.mutation(api.groups.settleGroupDebt, {
         groupId: s.groupId,
@@ -180,6 +187,130 @@ describe('groups and members', () => {
     expect(left.groups.map((g) => g._id)).toEqual([other.groupId]);
     expect(left.members.map((m) => m.groupId)).toEqual([other.groupId]);
     expect(left.expenses).toEqual([]);
+  });
+});
+
+describe('who can see and change a group', () => {
+  async function full() {
+    const s = await setupWithBen();
+    // An unclaimed name used to open the whole group to anyone.
+    await s.ana.mutation(api.groups.addMember, { groupId: s.groupId, name: 'Cam' });
+    const expenseId = await s.ana.mutation(api.groups.addExpense, dinner(s));
+    const payment = {
+      fromMemberId: s.benId,
+      toMemberId: s.anaId,
+      currency: 'ALL',
+      amountALL: 2000,
+    };
+    const settlementId = await s.ben.mutation(api.groups.settleGroupDebt, {
+      groupId: s.groupId,
+      ...payment,
+    });
+    return { ...s, expenseId, settlementId, payment };
+  }
+  type User = Setup['ana'];
+  const visitors: [string, (s: Setup) => User][] = [
+    ['someone signed out', (s) => s.t as unknown as User],
+    // Same display name as an unclaimed member: a name is not proof.
+    ['a signed-in stranger', (s) => s.t.withIdentity({ subject: 'user_eve', name: 'Cam' })],
+  ];
+
+  it.each(visitors)('shows nothing to %s', async (_who, as) => {
+    const s = await full();
+    const { groupId } = s;
+    const user = as(s);
+    expect(await user.query(api.groups.getGroupDetails, { groupId })).toBeNull();
+    // Older app versions could pass someone else's id. It must not matter.
+    for (const args of [{}, { userId: 'user_ana', includeArchived: true }]) {
+      expect(await user.query(api.groups.getMyGroups, args)).toEqual([]);
+      expect(await user.query(api.groups.listGroups, args)).toEqual([]);
+      expect(await user.query(api.groups.getAllMyGroupDetails, args)).toEqual([]);
+    }
+    expect(await user.query(api.groups.getActivityFeed, { userId: 'user_ana' })).toEqual([]);
+  });
+
+  it.each(visitors)('lets %s change nothing', async (_who, as) => {
+    const s = await full();
+    const { groupId, expenseId, settlementId, payment } = s;
+    const user = as(s);
+    const { groupId: _groupId, ...edit } = dinner(s, { title: 'Hacked' });
+    const everything = () =>
+      s.t.run(async (ctx) => [
+        await ctx.db.query('groups').collect(),
+        await ctx.db.query('groupMembers').collect(),
+        await ctx.db.query('groupExpenses').collect(),
+        await ctx.db.query('groupSettlements').collect(),
+      ]);
+    const before = await everything();
+
+    const attempts = {
+      addMember: () => user.mutation(api.groups.addMember, { groupId, name: 'Eve', userId: 'user_eve' }),
+      addExpense: () => user.mutation(api.groups.addExpense, dinner(s)),
+      addGroupExpense: () => user.mutation(api.groups.addGroupExpense, dinner(s)),
+      updateExpense: () => user.mutation(api.groups.updateExpense, { expenseId, ...edit }),
+      deleteExpense: () => user.mutation(api.groups.deleteExpense, { expenseId }),
+      settleGroupDebt: () => user.mutation(api.groups.settleGroupDebt, { groupId, ...payment }),
+      addSettlement: () => user.mutation(api.groups.addSettlement, { groupId, ...payment }),
+      updateSettlement: () => user.mutation(api.groups.updateSettlement, { settlementId, ...payment }),
+      deleteSettlement: () => user.mutation(api.groups.deleteSettlement, { settlementId }),
+      archiveGroup: () => user.mutation(api.groups.archiveGroup, { groupId }),
+      unarchiveGroup: () => user.mutation(api.groups.unarchiveGroup, { groupId }),
+      deleteGroup: () => user.mutation(api.groups.deleteGroup, { groupId }),
+      updateGroupSettings: () =>
+        user.mutation(api.groups.updateGroupSettings, {
+          groupId,
+          name: 'Hacked',
+          currency: 'EUR',
+          allowedCurrencies: [],
+        }),
+    };
+    for (const [name, attempt] of Object.entries(attempts)) {
+      await expect(attempt(), name).rejects.toThrow(/signed in|not a member|Only the group owner/);
+    }
+    expect(await everything()).toEqual(before);
+  });
+
+  it('needs an account to create, join or look up a group', async () => {
+    const s = await setup();
+    const code = { groupIdOrCode: s.inviteCode };
+    expect(await s.t.query(api.groups.getUnclaimedMembers, code)).toBeNull();
+    await expect(s.t.mutation(api.groups.joinGroup, { ...code, memberName: 'Eve' })).rejects.toThrow('signed in');
+    await expect(
+      s.t.mutation(api.groups.createGroup, { name: 'Trip', currency: 'ALL', memberName: 'Eve' })
+    ).rejects.toThrow('signed in');
+  });
+
+  it('opens up once you claim your name from an invite', async () => {
+    const s = await setup();
+    expect(await s.ben.query(api.groups.getMyGroups, {})).toEqual([]);
+    const invite = await s.ben.query(api.groups.getUnclaimedMembers, { groupIdOrCode: s.inviteCode });
+    expect(invite).toMatchObject({ groupName: 'Flat', unclaimedMembers: [{ name: 'Ben' }] });
+    await s.ben.mutation(api.groups.claimMember, { memberId: invite!.unclaimedMembers[0]._id });
+    expect(await s.ben.query(api.groups.getMyGroups, {})).toMatchObject([{ name: 'Flat', isOwner: false }]);
+  });
+
+  it('gives members the full picture, with the right balances', async () => {
+    const s = await full();
+    await s.ben.mutation(api.groups.deleteSettlement, { settlementId: s.settlementId });
+    const balance = async (user: User) => (await user.query(api.groups.getMyGroups, {}))[0].myNetBalanceALL;
+    expect(await balance(s.ana)).toBe(2000);
+    expect(await balance(s.ben)).toBe(-2000);
+    expect(await s.ben.query(api.groups.getAllMyGroupDetails, {})).toMatchObject([
+      { group: { name: 'Flat' }, expenses: [{ title: 'Dinner' }], settlements: [] },
+    ]);
+    expect(await s.ben.query(api.groups.getActivityFeed, {})).toMatchObject([
+      { title: 'Dinner', actorName: 'Ana', myShareALL: 2000, youPaid: false },
+    ]);
+  });
+
+  it('hides archived groups unless asked, and members can bring them back', async () => {
+    const s = await full();
+    const { groupId } = s;
+    await s.ben.mutation(api.groups.archiveGroup, { groupId });
+    expect(await s.ana.query(api.groups.getMyGroups, {})).toEqual([]);
+    expect(await s.ana.query(api.groups.getMyGroups, { includeArchived: true })).toHaveLength(1);
+    await s.ana.mutation(api.groups.unarchiveGroup, { groupId });
+    expect(await s.ana.query(api.groups.getMyGroups, {})).toHaveLength(1);
   });
 });
 
