@@ -12,11 +12,13 @@ import type * as budgetCycles from "../budgetCycles.js";
 import type * as debts from "../debts.js";
 import type * as expenses from "../expenses.js";
 import type * as groups from "../groups.js";
+import type * as http from "../http.js";
 import type * as migrations from "../migrations.js";
 import type * as notifications from "../notifications.js";
 import type * as preferences from "../preferences.js";
 import type * as push from "../push.js";
 import type * as transfers from "../transfers.js";
+import type * as widget from "../widget.js";
 
 import type {
   ApiFromModules,
@@ -29,11 +31,13 @@ declare const fullApi: ApiFromModules<{
   debts: typeof debts;
   expenses: typeof expenses;
   groups: typeof groups;
+  http: typeof http;
   migrations: typeof migrations;
   notifications: typeof notifications;
   preferences: typeof preferences;
   push: typeof push;
   transfers: typeof transfers;
+  widget: typeof widget;
 }>;
 
 /**

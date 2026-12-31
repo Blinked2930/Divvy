@@ -11,6 +11,17 @@ const fundingBucketValidator = v.optional(
   )
 );
 
+export const widgetSnapshotValidator = v.object({
+  day: v.string(), // The day it was worked out, where the person was: "2026-12-31"
+  endDate: v.string(), // Payday, as in budgetCycles.targetEndDate
+  totalDays: v.number(),
+  cycleBudgetALL: v.number(),
+  remainingALL: v.number(),
+  consumedTodayALL: v.number(),
+  currency: v.string(), // What Pulse shows amounts in, and lek per 1 of it
+  rate: v.number(),
+});
+
 export default defineSchema({
   // ---------- Pulse Personal Tables ----------
   expenses: defineTable({
@@ -130,6 +141,16 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"]),
+
+  // ---------- Pulse's iPhone widget: one row per person who turned it on ----------
+  widgets: defineTable({
+    userId: v.string(),
+    keyHash: v.string(), // SHA-256 of the key. The key itself is only on the phone
+    snapshot: v.optional(widgetSnapshotValidator),
+    savedAt: v.optional(v.number()),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_keyHash", ["keyHash"]),
 
   // ---------- Devices that get Divvy push notifications ----------
   pushSubscriptions: defineTable({
