@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useMutation } from 'convex/react';
+import { useOnlineMutation } from '../offline/OfflineProvider';
 import { api } from '../../convex/_generated/api';
 import { X, Users, Plus, Trash2, Check, Loader2, AlertCircle } from 'lucide-react';
 
@@ -10,7 +10,7 @@ interface CreateGroupModalProps {
 }
 
 export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ isOpen, onClose, onSuccess }) => {
-  const createGroupMutation = useMutation((api as any).groups?.createGroup || (api as any).groups?.create);
+  const createGroupMutation = useOnlineMutation((api as any).groups?.createGroup || (api as any).groups?.create);
 
   const [groupName, setGroupName] = useState('');
   const [description, setDescription] = useState('');

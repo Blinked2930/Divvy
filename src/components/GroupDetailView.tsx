@@ -1,8 +1,8 @@
 // Divvy/src/components/GroupDetailView.tsx
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { useQuery, useMutation } from 'convex/react';
-import { useUser } from '@clerk/clerk-react';
 import { NotificationsButton } from './Notifications';
+import { useAppUser, useGroupDetails, useLedger, useOnlineMutation } from '../offline/OfflineProvider';
+import { PendingBadge, SyncStatus } from '../offline/SyncStatus';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import {
@@ -66,12 +66,11 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   onBack,
   startWithExpense = false,
 }) => {
-  const details = useQuery((api as any).groups?.getGroupDetails, { groupId });
-  const deleteSettlementMutation = useMutation((api as any).groups?.deleteSettlement);
-  const claimMemberMutation = useMutation(api.groups.claimMember);
+  const details = useGroupDetails(groupId);
+  const ledger = useLedger();
+  const claimMemberMutation = useOnlineMutation(api.groups.claimMember);
 
-  const { user } = useUser();
-  const clerkUserId = user?.id ?? null;
+  const clerkUserId = useAppUser().id;
 
   const [activeTab, setActiveTab] = useState<GroupTab>(() => {
     try {
@@ -318,7 +317,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   if (!details) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-400 font-medium text-sm">
-        Loading group...
+        {navigator.onLine ? 'Loading group...' : "This group hasn't been saved on this phone yet."}
       </div>
     );
   }
@@ -435,12 +434,12 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     setShowSettle(true);
   };
 
-  const handleConfirmDeleteSettlement = async () => {
+  const handleConfirmDeleteSettlement = () => {
     if (!settlementToDelete) return;
-    const settlementId = settlementToDelete._id as Id<'groupSettlements'>;
+    const settlementId = settlementToDelete._id;
     setSettlementToDelete(null);
     try {
-      await deleteSettlementMutation({ settlementId });
+      ledger.deleteSettlement(groupId, settlementId);
     } catch (err) {
       console.error('Failed to delete settlement:', err);
     }
@@ -501,6 +500,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
       </header>
 
       <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
+        <SyncStatus />
         <div className="p-1 rounded-2xl bg-slate-200/80 grid grid-cols-2 text-xs font-bold">
           <button
             type="button"
@@ -686,6 +686,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                               <p className="text-[10px] text-slate-500 font-medium">
                                 Via {set.paidWith || 'Card'}
                               </p>
+                              {set.pending && <PendingBadge />}
                             </div>
                           </div>
 
@@ -742,8 +743,9 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                           <p className="text-[10px] text-slate-400 font-medium">
                             Paid by {paidByMember}
                           </p>
+                          {exp.pending && <PendingBadge />}
                           {exp.category && (
-                            <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                            <span className="inline-block align-top mt-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-semibold">
                               {exp.category}
                             </span>
                           )}
@@ -1025,7 +1027,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
         title="Delete this payment?"
         message="The debt it settled will be owed again."
         confirmLabel="Delete"
-        onConfirm={() => void handleConfirmDeleteSettlement()}
+        onConfirm={handleConfirmDeleteSettlement}
         onCancel={() => setSettlementToDelete(null)}
       />
 

@@ -1,7 +1,6 @@
 // src/components/AddExpenseModal.tsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { useMutation, useQuery } from 'convex/react';
-import { useUser } from '@clerk/clerk-react';
+import type { FunctionReturnType } from 'convex/server';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import {
@@ -26,12 +25,15 @@ import { fetchExchangeRate, formatCurrency } from '../utils/currencies';
 import { allocateByShares, reconstructSharesFromAmounts } from '../utils/splitMath';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AmountInput } from './AmountInput';
+import { useAppUser, useCachedQuery, useLedger } from '../offline/OfflineProvider';
 
 interface Member {
   _id: Id<'groupMembers'>;
   name: string;
   userId?: string;
 }
+
+type PulseCycle = FunctionReturnType<typeof api.budgetCycles.getRemoteBudgetCycles>[number];
 
 interface AddExpenseModalProps {
   isOpen: boolean;
@@ -149,15 +151,14 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   members,
   initialExpense,
 }) => {
-  const { user } = useUser();
-  const addExpenseMutation = useMutation(
-    (api as any).groups?.addExpense || (api as any).groups?.addGroupExpense
-  );
-  const updateExpenseMutation = useMutation((api as any).groups?.updateExpense);
-  const deleteExpenseMutation = useMutation((api as any).groups?.deleteExpense);
+  const user = useAppUser();
+  const ledger = useLedger();
 
   // Bucket date windows from the signed-in user's latest Pulse cycle.
-  const pulseCycles = useQuery(api.budgetCycles.getRemoteBudgetCycles, isOpen ? {} : 'skip');
+  const pulseCycles: PulseCycle[] | undefined = useCachedQuery(
+    api.budgetCycles.getRemoteBudgetCycles,
+    isOpen ? {} : 'skip'
+  );
   const bucketRules = useMemo(() => {
     const latest = (pulseCycles ?? [])
       .filter((c) => !c.deleted)
@@ -545,12 +546,12 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     setPayerAmounts(next);
   };
 
-  const handleDeleteConfirmed = async () => {
+  const handleDeleteConfirmed = () => {
     const expId = initialExpense?._id || initialExpense?.id;
     if (!expId) return;
     setIsDeleting(true);
     try {
-      await deleteExpenseMutation({ expenseId: expId as Id<'groupExpenses'> });
+      ledger.deleteExpense(groupId, expId);
       setShowDeleteConfirm(false);
       onClose();
     } catch (err) {
@@ -561,7 +562,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!ratesReady || isSubmitting) return;
     setErrorMsg(null);
@@ -759,8 +760,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       };
 
       if (initialExpense?._id || initialExpense?.id) {
-        await updateExpenseMutation({
-          expenseId: (initialExpense._id || initialExpense.id) as Id<'groupExpenses'>,
+        ledger.updateExpense(groupId, initialExpense._id || initialExpense.id, {
           ...payload,
           // null clears it; undefined leaves the payer's choice untouched.
           customAccountId: isPaidBySelf
@@ -770,10 +770,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               : null,
         });
       } else {
-        await addExpenseMutation({
-          groupId,
-          ...payload,
-        });
+        ledger.addExpense(groupId, payload);
       }
 
       setTitle('');

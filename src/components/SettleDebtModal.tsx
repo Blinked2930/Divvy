@@ -1,11 +1,10 @@
 // src/components/SettleDebtModal.tsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { useMutation } from 'convex/react';
-import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { X, Scale, Check, ChevronDown, Loader2, Banknote, Wallet, RefreshCw } from 'lucide-react';
 import { fetchExchangeRate, formatCurrency } from '../utils/currencies';
 import { AmountInput } from './AmountInput';
+import { useLedger } from '../offline/OfflineProvider';
 
 interface Member {
   _id: Id<'groupMembers'>;
@@ -39,8 +38,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
   initialAmountALL,
   initialSettlement,
 }) => {
-  const settleDebtMutation = useMutation((api as any).groups?.settleGroupDebt);
-  const updateSettlementMutation = useMutation((api as any).groups?.updateSettlement);
+  const ledger = useLedger();
 
   const isEditing = Boolean(initialSettlement?._id);
 
@@ -196,7 +194,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
     (settlementCurrency === 'ALL' || fxRateFor === settlementCurrency) &&
     (settlementCurrency === groupCurrency || groupCurrency === 'ALL' || groupRateFor === groupCurrency);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!ratesReady || isSubmitting) return;
     setError(null);
@@ -214,8 +212,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
     setIsSubmitting(true);
     try {
       if (isEditing && initialSettlement?._id) {
-        await updateSettlementMutation({
-          settlementId: initialSettlement._id as Id<'groupSettlements'>,
+        ledger.updateSettlement(groupId, initialSettlement._id, {
           fromMemberId: fromMemberId as Id<'groupMembers'>,
           toMemberId: toMemberId as Id<'groupMembers'>,
           amount: numAmount,
@@ -226,8 +223,7 @@ export const SettleDebtModal: React.FC<SettleDebtModalProps> = ({
           paidWith,
         });
       } else {
-        await settleDebtMutation({
-          groupId,
+        ledger.addSettlement(groupId, {
           fromMemberId: fromMemberId as Id<'groupMembers'>,
           toMemberId: toMemberId as Id<'groupMembers'>,
           amount: numAmount,

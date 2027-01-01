@@ -1,7 +1,5 @@
 // src/components/ActivityFeedView.tsx
 import React, { useMemo, useState } from 'react';
-import { useQuery, useMutation } from 'convex/react';
-import { api } from '../../convex/_generated/api';
 import {
   Activity,
   Receipt,
@@ -16,6 +14,8 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../utils/currencies';
 import { AddExpenseModal } from './AddExpenseModal';
+import { useActivityFeed, useGroupDetails, useLedger } from '../offline/OfflineProvider';
+import { PendingBadge } from '../offline/SyncStatus';
 
 interface ActivityFeedViewProps {
   onSelectGroup: (groupId: string) => void;
@@ -23,6 +23,7 @@ interface ActivityFeedViewProps {
 
 interface ConfirmDeleteState {
   id: string;
+  groupId: string;
   type: 'expense' | 'settlement';
   title: string;
 }
@@ -49,22 +50,18 @@ function formatRelativeTime(timestamp?: number): string {
 }
 
 export const ActivityFeedView: React.FC<ActivityFeedViewProps> = ({ onSelectGroup }) => {
-  const rawActivityData = useQuery((api as any).groups?.getActivityFeed, {});
+  const rawActivityData = useActivityFeed();
   const isLoading = rawActivityData === undefined;
   const activityData = rawActivityData ?? [];
 
-  const deleteExpenseMutation = useMutation((api as any).groups?.deleteExpense);
-  const deleteSettlementMutation = useMutation((api as any).groups?.deleteSettlement);
+  const ledger = useLedger();
 
   const [editingActivity, setEditingActivity] = useState<any | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<ConfirmDeleteState | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Hydrate full group details (members, allowedCurrencies, full expense splits) when editing
-  const editingGroupDetails = useQuery(
-    (api as any).groups?.getGroupDetails,
-    editingActivity?.groupId ? { groupId: editingActivity.groupId } : 'skip'
-  );
+  const editingGroupDetails = useGroupDetails(editingActivity?.groupId);
 
   const hydratedInitialExpense = useMemo(() => {
     if (!editingActivity) return null;
@@ -81,14 +78,14 @@ export const ActivityFeedView: React.FC<ActivityFeedViewProps> = ({ onSelectGrou
     };
   }, [editingActivity, editingGroupDetails]);
 
-  const handleConfirmDelete = async () => {
+  const handleConfirmDelete = () => {
     if (!confirmDelete) return;
     setIsDeleting(true);
     try {
       if (confirmDelete.type === 'settlement') {
-        await deleteSettlementMutation({ settlementId: confirmDelete.id });
+        ledger.deleteSettlement(confirmDelete.groupId, confirmDelete.id);
       } else {
-        await deleteExpenseMutation({ expenseId: confirmDelete.id });
+        ledger.deleteExpense(confirmDelete.groupId, confirmDelete.id);
       }
       setConfirmDelete(null);
     } catch (err) {
@@ -190,6 +187,7 @@ export const ActivityFeedView: React.FC<ActivityFeedViewProps> = ({ onSelectGrou
                     {act.title || act.description}
                   </p>
 
+                  {act.pending && <PendingBadge />}
                   {act.amount !== undefined && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                       <span className="text-xs font-mono font-bold text-slate-900">
@@ -235,6 +233,7 @@ export const ActivityFeedView: React.FC<ActivityFeedViewProps> = ({ onSelectGrou
                         e.stopPropagation();
                         setConfirmDelete({
                           id: itemId,
+                          groupId: act.groupId,
                           type: isSettlement ? 'settlement' : 'expense',
                           title: act.title || (isSettlement ? 'this settlement' : 'this expense'),
                         });

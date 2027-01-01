@@ -1,7 +1,6 @@
 // src/components/AddMemberModal.tsx
 import React, { useState, useMemo } from 'react';
-import { useMutation } from 'convex/react';
-import { useUser } from '@clerk/clerk-react';
+import { useAppUser, useOnlineMutation } from '../offline/OfflineProvider';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import {
@@ -46,11 +45,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
   members = [],
   groupOwnerId,
 }) => {
-  const { user } = useUser();
-  const clerkUserId = user?.id ?? null;
+  const clerkUserId = useAppUser().id;
 
-  const addMemberMutation = useMutation(api.groups.addMember);
-  const claimMemberMutation = useMutation(api.groups.claimMember);
+  const addMemberMutation = useOnlineMutation(api.groups.addMember);
+  const claimMemberMutation = useOnlineMutation(api.groups.claimMember);
 
   const [name, setName] = useState('');
   const [filter, setFilter] = useState<RosterFilter>('all');
