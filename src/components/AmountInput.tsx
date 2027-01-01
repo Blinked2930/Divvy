@@ -16,6 +16,9 @@ const BAR_WIDTH = 176;
 /** Phones and tablets get our own number pad, because theirs has no math keys. */
 const usesPad = () => window.matchMedia('(pointer: coarse)').matches;
 
+/** Hides the pad that is showing, so moving between amounts never shows two. */
+let closeOpenPad: (() => void) | null = null;
+
 interface AmountInputProps {
   value: string;
   /** Always receives a plain number string, or '' while the math isn't valid. */
@@ -86,15 +89,24 @@ export const AmountInput: React.FC<AmountInputProps> = ({
     caretRef.current = null;
   });
 
-  // Closing the pad moves the form, so let the tap that caused it land first.
+  // Opening or closing the pad moves the form, so let the tap that caused it land
+  // first. Otherwise the end of that tap hits whatever slid under the finger.
+  // Taps open the pad from onClick; the timer covers focus that came another way.
   useEffect(() => {
-    if (!hasPad || focused) {
-      setPadOpen(hasPad && focused);
-      return;
-    }
-    const timer = window.setTimeout(() => setPadOpen(false), 150);
+    if (!hasPad) return;
+    const timer = window.setTimeout(() => setPadOpen(focused), focused ? 300 : 150);
     return () => window.clearTimeout(timer);
   }, [hasPad, focused]);
+
+  useLayoutEffect(() => {
+    if (!padOpen) return;
+    const close = () => setPadOpen(false);
+    closeOpenPad?.();
+    closeOpenPad = close;
+    return () => {
+      if (closeOpenPad === close) closeOpenPad = null;
+    };
+  }, [padOpen]);
 
   // iPhones leave the field focused when a button is tapped, so close the pad here.
   useEffect(() => {
@@ -147,6 +159,7 @@ export const AmountInput: React.FC<AmountInputProps> = ({
         value={text}
         onChange={(e) => update(e.target.value.replace(/[^\d.,+\-−*×x/÷()\s]/gi, ''))}
         onFocus={() => setFocused(true)}
+        onClick={() => setPadOpen(hasPad)}
         onBlur={() => {
           setFocused(false);
           finish();
