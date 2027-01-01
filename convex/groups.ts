@@ -1,6 +1,8 @@
 // convex/groups.ts
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { internalMutation, internalQuery, query, mutation } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 
 const fundingBucketValidator = v.optional(
@@ -236,51 +238,91 @@ function resolvePrimaryPayerId(
 }
 
 // ---------------------------------------------------------------------------
+// ACCESS
+//
+// Only a group's owner and the people who claimed a name in it may see or change it.
+// Names never count as proof, since anyone can set theirs to anything.
+// ---------------------------------------------------------------------------
+
+async function canAccessGroup(
+  ctx: QueryCtx | MutationCtx,
+  group: Doc<"groups">,
+  userId: string
+): Promise<boolean> {
+  if (group.createdBy === userId) return true;
+  const rows = await ctx.db
+    .query("groupMembers")
+    .withIndex("by_groupId_and_userId", (q) => q.eq("groupId", group._id).eq("userId", userId))
+    .take(10);
+  return rows.some(isMemberRowClaimed);
+}
+
+/** The group, or an error unless the signed-in person belongs to it. */
+async function requireGroupAccess(ctx: MutationCtx, groupId: Id<"groups">): Promise<Doc<"groups">> {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("You must be signed in.");
+  const group = await ctx.db.get(groupId);
+  if (!group || group.deleted) throw new Error("Group not found.");
+  if (!(await canAccessGroup(ctx, group, identity.subject))) {
+    throw new Error("You are not a member of this group.");
+  }
+  return group;
+}
+
+/** Every group this person owns or has claimed a name in, except deleted ones. */
+async function listAccessibleGroups(ctx: QueryCtx, userId: string): Promise<Doc<"groups">[]> {
+  const memberships = await ctx.db
+    .query("groupMembers")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect();
+  const owned = await ctx.db
+    .query("groups")
+    .withIndex("by_createdBy", (q) => q.eq("createdBy", userId))
+    .collect();
+
+  const groups = new Map(owned.map((g) => [g._id, g]));
+  for (const { groupId } of memberships.filter(isMemberRowClaimed)) {
+    if (groups.has(groupId)) continue;
+    const group = await ctx.db.get(groupId);
+    if (group) groups.set(groupId, group);
+  }
+  return [...groups.values()].filter((g) => !g.deleted);
+}
+
+// ---------------------------------------------------------------------------
 // QUERIES
 // ---------------------------------------------------------------------------
 
 export const getMyGroups = query({
   args: {
+    /** Ignored. Still accepted so older versions of the apps keep working. */
     userId: v.optional(v.string()),
     includeArchived: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
-    const userId = identity?.subject ?? args.userId ?? "anonymous";
-
-    const allMembers = await ctx.db.query("groupMembers").collect();
-    const myMemberRecords = allMembers.filter(
-      (m) => m.userId === userId || !m.userId || m.userId === "anonymous"
-    );
+    if (!identity) return [];
+    const userId = identity.subject;
 
     const groups: any[] = [];
-    const seenGroupIds = new Set<string>();
 
-    for (const memberRow of myMemberRecords) {
-      const gidStr = String(memberRow.groupId);
-      if (seenGroupIds.has(gidStr)) continue;
-
-      const group = await ctx.db.get(memberRow.groupId);
-      if (!group || group.deleted) continue;
-
+    for (const group of await listAccessibleGroups(ctx, userId)) {
       const groupStatus = group.status ?? "active";
       if (!args.includeArchived && groupStatus === "archived") continue;
 
       const members = await ctx.db
         .query("groupMembers")
-        .filter((q) => q.eq(q.field("groupId"), memberRow.groupId))
+        .filter((q) => q.eq(q.field("groupId"), group._id))
         .collect();
 
       const selfMember = resolveSelfMember(members, userId, identity);
       if (!selfMember) continue;
 
-      seenGroupIds.add(gidStr);
-
       const expenses = await ctx.db
         .query("groupExpenses")
         .filter((q) =>
           q.and(
-            q.eq(q.field("groupId"), memberRow.groupId),
+            q.eq(q.field("groupId"), group._id),
             q.neq(q.field("deleted"), true)
           )
         )
@@ -290,7 +332,7 @@ export const getMyGroups = query({
         .query("groupSettlements")
         .filter((q) =>
           q.and(
-            q.eq(q.field("groupId"), memberRow.groupId),
+            q.eq(q.field("groupId"), group._id),
             q.neq(q.field("deleted"), true)
           )
         )
@@ -389,8 +431,10 @@ export const getGroupDetails = query({
     groupId: v.id("groups"),
   },
   handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
     const group = await ctx.db.get(args.groupId);
-    if (!group || group.deleted) {
+    if (!group || group.deleted || !(await canAccessGroup(ctx, group, identity.subject))) {
       return null;
     }
 
@@ -444,17 +488,14 @@ export const getGroupDetails = query({
 
 export const getAllMyGroupDetails = query({
   args: {
+    /** Ignored. Still accepted so older versions of the apps keep working. */
     userId: v.optional(v.string()),
     includeArchived: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
-    const userId = identity?.subject ?? args.userId ?? "anonymous";
-
-    const allMembers = await ctx.db.query("groupMembers").collect();
-    const myMemberRecords = allMembers.filter(
-      (m) => m.userId === userId || !m.userId || m.userId === "anonymous"
-    );
+    if (!identity) return [];
+    const userId = identity.subject;
 
     const results: Array<{
       group: { _id: any; name: string; currency: string; status: string };
@@ -463,22 +504,13 @@ export const getAllMyGroupDetails = query({
       settlements: any[];
     }> = [];
 
-    const seenGroupIds = new Set<string>();
-
-    for (const memberRow of myMemberRecords) {
-      const gidStr = String(memberRow.groupId);
-      if (seenGroupIds.has(gidStr)) continue;
-      seenGroupIds.add(gidStr);
-
-      const group = await ctx.db.get(memberRow.groupId);
-      if (!group || group.deleted) continue;
-
+    for (const group of await listAccessibleGroups(ctx, userId)) {
       const groupStatus = group.status ?? "active";
       if (!args.includeArchived && groupStatus === "archived") continue;
 
       const rawMembers = await ctx.db
         .query("groupMembers")
-        .filter((q) => q.eq(q.field("groupId"), memberRow.groupId))
+        .filter((q) => q.eq(q.field("groupId"), group._id))
         .collect();
 
       const members = rawMembers.map((m) => {
@@ -495,7 +527,7 @@ export const getAllMyGroupDetails = query({
         .query("groupExpenses")
         .filter((q) =>
           q.and(
-            q.eq(q.field("groupId"), memberRow.groupId),
+            q.eq(q.field("groupId"), group._id),
             q.neq(q.field("deleted"), true)
           )
         )
@@ -505,7 +537,7 @@ export const getAllMyGroupDetails = query({
         .query("groupSettlements")
         .filter((q) =>
           q.and(
-            q.eq(q.field("groupId"), memberRow.groupId),
+            q.eq(q.field("groupId"), group._id),
             q.neq(q.field("deleted"), true)
           )
         )
@@ -555,7 +587,8 @@ export const checkGroupNameAvailable = query({
   },
 });
 
-export const findCorruptExpenses = query({
+/** Maintenance only: `npx convex run groups:findCorruptExpenses`. */
+export const findCorruptExpenses = internalQuery({
   args: {},
   handler: async (ctx) => {
     const expenses = await ctx.db.query("groupExpenses").collect();
@@ -609,18 +642,13 @@ export const findCorruptExpenses = query({
 
 export const getActivityFeed = query({
   args: {
+    /** Ignored. Still accepted so older versions of the apps keep working. */
     userId: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
-    const userId = identity?.subject ?? args.userId ?? "anonymous";
-
-    const allMembers = await ctx.db.query("groupMembers").collect();
-    const memberRecords = allMembers.filter(
-      (m) => m.userId === userId || !m.userId || m.userId === "anonymous"
-    );
-
-    const groupIds = Array.from(new Set(memberRecords.map((m) => m.groupId)));
+    if (!identity) return [];
+    const userId = identity.subject;
 
     const activities: Array<{
       id: string;
@@ -650,10 +678,8 @@ export const getActivityFeed = query({
       actorName: string;
     }> = [];
 
-    for (const groupId of groupIds) {
-      const group = await ctx.db.get(groupId);
-      if (!group || group.deleted) continue;
-
+    for (const group of await listAccessibleGroups(ctx, userId)) {
+      const groupId = group._id;
       const members = await ctx.db
         .query("groupMembers")
         .filter((q) => q.eq(q.field("groupId"), groupId))
@@ -805,6 +831,7 @@ export const getUnclaimedMembers = query({
     groupIdOrCode: v.string(),
   },
   handler: async (ctx, args) => {
+    if (!(await ctx.auth.getUserIdentity())) return null;
     const queryStr = args.groupIdOrCode.trim().toUpperCase();
 
     const allGroups = await ctx.db.query("groups").collect();
@@ -852,8 +879,8 @@ export const createGroup = mutation({
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
-    const userId = identity?.subject ?? "anonymous";
-    const isAuthenticated = Boolean(identity?.subject && identity.subject !== "anonymous");
+    if (!identity) throw new Error("You must be signed in.");
+    const userId = identity.subject;
     const now = Date.now();
     const inviteCode = generateInviteCode();
 
@@ -910,9 +937,9 @@ export const createGroup = mutation({
 
     const creatorMemberId = await ctx.db.insert("groupMembers", {
       groupId,
-      userId: isAuthenticated ? userId : undefined,
-      claimed: isAuthenticated,
-      claimedAt: isAuthenticated ? now : undefined,
+      userId,
+      claimed: true,
+      claimedAt: now,
       name: args.memberName.trim(),
       joinedAt: now,
     });
@@ -1074,6 +1101,7 @@ export const updateGroupSettings = mutation({
 export const archiveGroup = mutation({
   args: { groupId: v.id("groups") },
   handler: async (ctx, args) => {
+    await requireGroupAccess(ctx, args.groupId);
     await ctx.db.patch(args.groupId, { status: "archived" });
   },
 });
@@ -1081,6 +1109,7 @@ export const archiveGroup = mutation({
 export const unarchiveGroup = mutation({
   args: { groupId: v.id("groups") },
   handler: async (ctx, args) => {
+    await requireGroupAccess(ctx, args.groupId);
     await ctx.db.patch(args.groupId, { status: "active" });
   },
 });
@@ -1130,8 +1159,8 @@ export const joinGroup = mutation({
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
-    const userId = identity?.subject ?? "anonymous";
-    const isAuthenticated = Boolean(identity?.subject && identity.subject !== "anonymous");
+    if (!identity) throw new Error("You must be signed in.");
+    const userId = identity.subject;
     const now = Date.now();
 
     const queryStr = args.groupIdOrCode.trim().toUpperCase();
@@ -1147,27 +1176,26 @@ export const joinGroup = mutation({
       throw new Error("Group not found with that Invite Code or ID.");
     }
 
-    if (isAuthenticated) {
-      const existingMembers = await ctx.db
-        .query("groupMembers")
-        .filter((q) =>
-          q.and(
-            q.eq(q.field("groupId"), group._id),
-            q.eq(q.field("userId"), userId)
-          )
+    const existingMembers = await ctx.db
+      .query("groupMembers")
+      .filter((q) =>
+        q.and(
+          q.eq(q.field("groupId"), group._id),
+          q.eq(q.field("userId"), userId)
         )
-        .collect();
+      )
+      .collect();
 
-      if (existingMembers.length > 0) {
-        return { groupId: group._id, memberId: existingMembers[0]._id };
-      }
+    const joined = existingMembers.find(isMemberRowClaimed);
+    if (joined) {
+      return { groupId: group._id, memberId: joined._id };
     }
 
     const memberId = await ctx.db.insert("groupMembers", {
       groupId: group._id,
-      userId: isAuthenticated ? userId : undefined,
-      claimed: isAuthenticated,
-      claimedAt: isAuthenticated ? now : undefined,
+      userId,
+      claimed: true,
+      claimedAt: now,
       name: args.memberName.trim(),
       joinedAt: now,
     });
@@ -1242,6 +1270,7 @@ export const addMember = mutation({
     userId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireGroupAccess(ctx, args.groupId);
     const now = Date.now();
     const validUserId =
       typeof args.userId === "string" && args.userId.trim().length > 0 && args.userId !== "anonymous"
@@ -1305,10 +1334,7 @@ export const addExpense = mutation({
     timestamp: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const group = await ctx.db.get(args.groupId);
-    if (!group || group.deleted) {
-      throw new Error("Group not found.");
-    }
+    const group = await requireGroupAccess(ctx, args.groupId);
 
     const currency = assertValidCurrencyCode(args.currency);
     if (args.amount <= 0 || args.amountInALL <= 0) {
@@ -1447,8 +1473,8 @@ export const updateExpense = mutation({
     if (!existing) {
       throw new Error("Expense not found.");
     }
-    const group = await ctx.db.get(existing.groupId);
-    const groupCurrency = group?.currency ?? "EUR";
+    const group = await requireGroupAccess(ctx, existing.groupId);
+    const groupCurrency = group.currency;
 
     const currency = assertValidCurrencyCode(args.currency);
     if (args.amount <= 0 || args.amountInALL <= 0) {
@@ -1522,7 +1548,8 @@ export const updateExpense = mutation({
   },
 });
 
-export const repairExpenseSplits = mutation({
+/** Maintenance only: `npx convex run groups:repairExpenseSplits`. */
+export const repairExpenseSplits = internalMutation({
   args: {},
   handler: async (ctx) => {
     const expenses = await ctx.db.query("groupExpenses").collect();
@@ -1552,7 +1579,8 @@ export const repairExpenseSplits = mutation({
   },
 });
 
-export const repairUnconvertedCurrencyRecords = mutation({
+/** Maintenance only: `npx convex run groups:repairUnconvertedCurrencyRecords`. */
+export const repairUnconvertedCurrencyRecords = internalMutation({
   args: {
     customRatesToALL: v.optional(v.record(v.string(), v.number())),
   },
@@ -1621,6 +1649,9 @@ export const deleteExpense = mutation({
     expenseId: v.id("groupExpenses"),
   },
   handler: async (ctx, args) => {
+    const existing = await ctx.db.get(args.expenseId);
+    if (!existing) return;
+    await requireGroupAccess(ctx, existing.groupId);
     await ctx.db.patch(args.expenseId, {
       deleted: true,
     });
@@ -1645,10 +1676,7 @@ export const settleGroupDebt = mutation({
     timestamp: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const group = await ctx.db.get(args.groupId);
-    if (!group || group.deleted) {
-      throw new Error("Group not found.");
-    }
+    const group = await requireGroupAccess(ctx, args.groupId);
 
     const currency = assertValidCurrencyCode(args.currency);
     if (args.amountALL <= 0) {
@@ -1716,10 +1744,7 @@ export const updateSettlement = mutation({
       throw new Error("Settlement not found.");
     }
 
-    const group = await ctx.db.get(existing.groupId);
-    if (!group || group.deleted) {
-      throw new Error("Group not found.");
-    }
+    const group = await requireGroupAccess(ctx, existing.groupId);
 
     const currency = assertValidCurrencyCode(args.currency);
     if (args.amountALL <= 0) {
@@ -1766,6 +1791,7 @@ export const deleteSettlement = mutation({
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.settlementId);
     if (!existing) return;
+    await requireGroupAccess(ctx, existing.groupId);
     await ctx.db.patch(args.settlementId, {
       deleted: true,
     });
