@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useQuery, useMutation } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { useOnlineMutation } from '../offline/OfflineProvider';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { X, Users, Check, Loader2, UserCheck, PlusCircle, ArrowRight } from 'lucide-react';
@@ -35,8 +36,8 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
     validatedQuery ? { groupIdOrCode: validatedQuery } : 'skip'
   );
 
-  const joinGroupMutation = useMutation((api as any).groups?.joinGroup);
-  const claimMemberMutation = useMutation((api as any).groups?.claimMember);
+  const joinGroupMutation = useOnlineMutation((api as any).groups?.joinGroup);
+  const claimMemberMutation = useOnlineMutation((api as any).groups?.claimMember);
 
   if (!isOpen) return null;
 

@@ -13,7 +13,7 @@ const QUIET_MS = 2000;
 let lastInteraction = 0;
 const editedFields = new WeakSet<EventTarget>();
 
-function isSafeToReload(): boolean {
+export function isSafeToReload(): boolean {
   if (Date.now() - lastInteraction < QUIET_MS) return false;
   if (document.querySelector('.fixed.inset-0, [role="dialog"], [aria-modal="true"]')) return false;
 

@@ -73,6 +73,37 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
 const rateCache: Record<string, { rate: number; timestamp: number }> = {};
 const CACHE_TTL_MS = 1000 * 60 * 60; // 1 hour cache
 
+// The last rates we downloaded, for when there is no connection.
+const SAVED_RATES_KEY = 'divvy:rates';
+type RateTable = Record<string, number>;
+
+function readSavedRates(): Record<string, RateTable> {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_RATES_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function saveRates(from: string, rates: RateTable): void {
+  try {
+    localStorage.setItem(SAVED_RATES_KEY, JSON.stringify({ ...readSavedRates(), [from]: rates }));
+  } catch {
+    // ignore
+  }
+}
+
+function savedRate(from: string, to: string): number | undefined {
+  const tables = readSavedRates();
+  const direct = tables[from]?.[to];
+  if (direct > 0) return direct;
+  // Any table lists every currency, so it can link the two.
+  for (const table of Object.values(tables)) {
+    if (table[from] > 0 && table[to] > 0) return table[to] / table[from];
+  }
+  return undefined;
+}
+
 export async function fetchExchangeRate(fromCurrency: string, toCurrency: string): Promise<number> {
   const from = fromCurrency.trim().toUpperCase();
   const to = toCurrency.trim().toUpperCase();
@@ -82,6 +113,11 @@ export async function fetchExchangeRate(fromCurrency: string, toCurrency: string
   const cached = rateCache[cacheKey];
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return cached.rate;
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const saved = savedRate(from, to);
+    if (saved) return saved;
   }
 
   try {
@@ -95,11 +131,15 @@ export async function fetchExchangeRate(fromCurrency: string, toCurrency: string
 
     if (rate && typeof rate === 'number' && Number.isFinite(rate) && rate > 0) {
       rateCache[cacheKey] = { rate, timestamp: Date.now() };
+      saveRates(from, data.rates);
       return rate;
     }
   } catch (err) {
     console.warn(`Could not fetch live rate for ${from} -> ${to}, using fallback.`, err);
   }
+
+  const saved = savedRate(from, to);
+  if (saved) return saved;
 
   const fromRate = EXCHANGE_RATES[from];
   const toRate = EXCHANGE_RATES[to];

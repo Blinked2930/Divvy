@@ -1,6 +1,6 @@
 // src/components/GroupSettingsModal.tsx
 import React, { useState, useEffect } from 'react';
-import { useMutation } from 'convex/react';
+import { useOnlineMutation } from '../offline/OfflineProvider';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import {
@@ -39,10 +39,10 @@ export const GroupSettingsModal: React.FC<GroupSettingsModalProps> = ({
   isArchived,
   onDeleted,
 }) => {
-  const updateSettingsMutation = useMutation((api as any).groups?.updateGroupSettings);
-  const archiveGroupMutation = useMutation((api as any).groups?.archiveGroup);
-  const unarchiveGroupMutation = useMutation((api as any).groups?.unarchiveGroup);
-  const deleteGroupMutation = useMutation((api as any).groups?.deleteGroup);
+  const updateSettingsMutation = useOnlineMutation((api as any).groups?.updateGroupSettings);
+  const archiveGroupMutation = useOnlineMutation((api as any).groups?.archiveGroup);
+  const unarchiveGroupMutation = useOnlineMutation((api as any).groups?.unarchiveGroup);
+  const deleteGroupMutation = useOnlineMutation((api as any).groups?.deleteGroup);
 
   const [name, setName] = useState(currentName);
   const [baseCurrency, setBaseCurrency] = useState<string>(currentCurrency);

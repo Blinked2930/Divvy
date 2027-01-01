@@ -1,6 +1,6 @@
 // src/components/Dashboard.tsx
 import React, { useState, useEffect } from 'react';
-import { useQuery, useMutation } from 'convex/react';
+import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import {
@@ -19,6 +19,8 @@ import { JoinGroupModal } from './JoinGroupModal';
 import { GroupDetailView } from './GroupDetailView';
 import { ActivityFeedView } from './ActivityFeedView';
 import { NotificationsButton } from './Notifications';
+import { useCachedQuery, useIsLive, useMyGroups, useOnlineMutation } from '../offline/OfflineProvider';
+import { SyncStatus } from '../offline/SyncStatus';
 import { formatCurrency, convertFromALL, fetchExchangeRate } from '../utils/currencies';
 
 const BASE_CURRENCY_OPTIONS = [
@@ -59,14 +61,13 @@ export const Dashboard: React.FC = () => {
   const [deepLinkCode, setDeepLinkCode] = useState<string | undefined>(undefined);
   const [optimisticCurrency, setOptimisticCurrency] = useState<string | null>(null);
 
-  const groups = useQuery((api as any).groups?.getMyGroups || (api as any).groups?.listGroups, {
-    includeArchived: true,
-  });
+  const groups = useMyGroups();
+  const isLive = useIsLive();
 
-  const unarchiveGroupMutation = useMutation((api as any).groups?.unarchiveGroup);
+  const unarchiveGroupMutation = useOnlineMutation((api as any).groups?.unarchiveGroup);
 
   // Base currency preference (from Convex userPreferences).
-  const prefs = useQuery((api as any).preferences?.getMyPreferences, {}) as
+  const prefs = useCachedQuery((api as any).preferences?.getMyPreferences, {}) as
     | { baseCurrency: string }
     | undefined;
   const setBaseCurrencyMutation = useMutation((api as any).preferences?.setBaseCurrency);
@@ -139,12 +140,13 @@ export const Dashboard: React.FC = () => {
   }, [selectedGroupId]);
 
   useEffect(() => {
-    if (!selectedGroupId || !Array.isArray(groups)) return;
+    // A group joined elsewhere may not be in this device's copy yet.
+    if (!isLive || !selectedGroupId || !Array.isArray(groups)) return;
     const exists = groups.some((g: any) => g._id === selectedGroupId);
     if (!exists) {
       setSelectedGroupId(null);
     }
-  }, [groups, selectedGroupId]);
+  }, [groups, selectedGroupId, isLive]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -176,7 +178,11 @@ export const Dashboard: React.FC = () => {
 
   const handleUnarchive = async (e: React.MouseEvent, groupId: Id<'groups'>) => {
     e.stopPropagation();
-    await unarchiveGroupMutation({ groupId });
+    try {
+      await unarchiveGroupMutation({ groupId });
+    } catch (err) {
+      console.error('Failed to restore group:', err);
+    }
   };
 
   let totalReceivableALL = 0;
@@ -262,6 +268,7 @@ export const Dashboard: React.FC = () => {
       </header>
 
       <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
+        <SyncStatus />
         {activeTab === 'groups' && (
           <div className="space-y-4 animate-in fade-in">
         <div className="p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
